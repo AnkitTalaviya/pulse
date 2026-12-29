@@ -75,3 +75,7 @@ Tried another device? Please open an issue and say whether it worked.
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
 | `src/lines.js` | Everything the creature says without AI. Add your own lines here |
 | `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |
+
+## License
+
+[MIT](LICENSE). The bundled three.js is also MIT, under [its own license](vendor/three/LICENSE).
