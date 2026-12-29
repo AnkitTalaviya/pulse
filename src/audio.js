@@ -1,0 +1,46 @@
+// Every sound is synthesised here; there are no audio files.
+export class Sound {
+  start() {
+    const c = (this.c = new AudioContext()); this.master = new GainNode(c, { gain: 0.8 });
+    this.master.connect(new DynamicsCompressorNode(c, { threshold: -14, ratio: 8 })).connect(c.destination);
+    this.bed = new GainNode(c, { gain: 1 }); this.bed.connect(this.master);
+    const len = c.sampleRate * 3; this.noise = new AudioBuffer({ length: len, sampleRate: c.sampleRate });
+    const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const ir = new AudioBuffer({ length: c.sampleRate * 2.6, numberOfChannels: 2, sampleRate: c.sampleRate });
+    for (let k = 0; k < 2; k++) { const a = ir.getChannelData(k); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3; }
+    this.verb = new ConvolverNode(c, { buffer: ir }); this.verb.connect(new GainNode(c, { gain: 0.45 })).connect(this.master);
+    for (const [f, g] of [[36.7, 0.2], [38.9, 0.16], [55.4, 0.05]]) { const o = new OscillatorNode(c, { type: 'sawtooth', frequency: f }); o.connect(new BiquadFilterNode(c, { type: 'lowpass', frequency: 130 })).connect(new GainNode(c, { gain: g })).connect(this.bed); o.start(); }
+    const air = new AudioBufferSourceNode(c, { buffer: this.noise, loop: true }); air.connect(new BiquadFilterNode(c, { type: 'bandpass', frequency: 240, Q: 0.6 })).connect(new GainNode(c, { gain: 0.045 })).connect(this.bed); air.start();
+    this.dread = new GainNode(c, { gain: 0 }); this.dread.connect(this.master);
+    for (const f of [92, 97.5, 138, 146.5]) { const o = new OscillatorNode(c, { type: 'sawtooth', frequency: f }); o.connect(new BiquadFilterNode(c, { type: 'lowpass', frequency: 700 })).connect(new GainNode(c, { gain: 0.05 })).connect(this.dread); o.start(); }
+    this.beastPan = this.#panner(); this.beastPan.connect(this.master); this.beastPan.connect(this.verb);
+    this.breath = new GainNode(c, { gain: 0 }); this.breath.connect(this.beastPan);
+    const br = new AudioBufferSourceNode(c, { buffer: this.noise, loop: true, playbackRate: 0.5 }); br.connect(new BiquadFilterNode(c, { type: 'bandpass', frequency: 420, Q: 2.5 })).connect(this.breath); br.start();
+  }
+  #panner(p) { const n = new PannerNode(this.c, { panningModel: 'HRTF', distanceModel: 'exponential', refDistance: 2.2, rolloffFactor: 1.5 }); if (p) this.place(n, p); return n; }
+  place(n, p) { n.positionX.value = p.x; n.positionY.value = p.y ?? 1.5; n.positionZ.value = p.z; }
+  listener(p, f) { const l = this.c.listener; l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; }
+  #out(at) { if (!at) return this.master; const p = this.#panner(at); p.connect(this.master); p.connect(this.verb); return p; }
+  tone(freq, end, dur, gain, { type = 'sine', at, delay = 0 } = {}) {
+    if (!this.c) return; const t = this.c.currentTime + delay, o = new OscillatorNode(this.c, { type, frequency: freq }), g = new GainNode(this.c, { gain: 0 });
+    o.frequency.exponentialRampToValueAtTime(end, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.#out(at)); o.start(t); o.stop(t + dur + 0.05);
+  }
+  hiss(freq, dur, gain, { q = 1, type = 'bandpass', at, delay = 0, attack = 0.005 } = {}) {
+    if (!this.c) return; const t = this.c.currentTime + delay, s = new AudioBufferSourceNode(this.c, { buffer: this.noise, loop: true }), g = new GainNode(this.c, { gain: 0 });
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(new BiquadFilterNode(this.c, { type, frequency: freq, Q: q })).connect(g).connect(this.#out(at)); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
+  }
+  heartbeat(fear) { const g = 0.22 + fear * 0.6; this.tone(68, 38, 0.16, g); this.tone(54, 32, 0.2, g * 0.75, { delay: 0.24 - fear * 0.07 }); }
+  step(loud, at) { this.hiss(170 + Math.random() * 60, 0.13, loud, { type: 'lowpass', at }); this.hiss(1900, 0.04, loud * 0.16, { at }); }
+  beastStep(at, chase) { this.tone(72, 30, 0.24, chase ? 1.3 : 0.85, { at }); this.hiss(650, 0.12, 0.35, { at }); }
+  click(at) { const n = 3 + ((Math.random() * 6) | 0); for (let i = 0; i < n; i++) this.hiss(1500 + Math.random() * 900, 0.03, 0.8, { q: 7, at, delay: i * (0.05 + Math.random() * 0.03) }); }
+  whisper(at) { for (let i = 0; i < 13; i++) this.hiss(1300 + Math.random() * 2600, 0.12 + Math.random() * 0.15, 0.5, { q: 4, at, delay: i * 0.17 + Math.random() * 0.06, attack: 0.04 }); }
+  bang(at) { this.tone(95, 28, 0.9, 1.1, { at }); for (const f of [311, 467, 733, 1190]) this.tone(f, f * 0.98, 1.2, 0.16, { type: 'triangle', at }); this.hiss(900, 0.35, 0.9, { at, q: 0.5 }); }
+  stinger() { for (const f of [233, 247, 349, 370, 523, 554]) this.tone(f, f * 1.06, 1.5, 0.09, { type: 'sawtooth' }); this.tone(60, 25, 1.4, 0.8); this.hiss(2400, 0.7, 0.35, { q: 0.4 }); }
+  roar(at) { for (const f of [61, 83, 117, 173]) this.tone(f * 1.8, f * 0.7, 1.7, 0.45, { type: 'sawtooth', at }); this.hiss(700, 1.6, 1, { at, q: 0.7, attack: 0.12 }); }
+  pickup() { this.tone(420, 840, 0.3, 0.16, { type: 'triangle' }); this.hiss(3000, 0.12, 0.16); }
+  locker() { this.hiss(500, 0.25, 0.45); this.tone(190, 140, 0.45, 0.16, { type: 'triangle' }); }
+  power() { this.tone(30, 118, 2.2, 0.4, { type: 'sawtooth' }); }
+  ramp(node, v, s = 0.4) { if (this.c) node.gain.setTargetAtTime(v, this.c.currentTime, s); }
+}

@@ -1,0 +1,285 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { HeartModel, SimulatedHeart, FearDirector, makeLevel, distances, nextStep, hearingRadius, DIRS, SCARES, key, reveal, wayToUnexplored } from './logic.js';
+import { Mind } from './mind.js';
+import { HeartBand } from './heart.js';
+import { World, C, at } from './world.js';
+import { Sound } from './audio.js';
+import { drawMap } from './map.js';
+import { Voice } from './voice.js';
+import { drawReport, clock } from './report.js';
+
+const $ = (id) => document.getElementById(id), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rand = (a, b) => a + Math.random() * (b - a);
+const band = new HeartBand(), voice = new Voice(), snd = new Sound(), world = new World($('view')), cam = world.camera;
+const recall = () => { try { return JSON.parse(localStorage.getItem('pulse.mind')); } catch { return null; } };
+let mind = new Mind(recall()); const remember = () => { try { localStorage.setItem('pulse.mind', JSON.stringify(mind.mem)); } catch { /* memory lasts until the page closes */ } };
+const knows = () => { $('memory').hidden = !mind.mem.runs; $('memoryText').textContent = `It remembers you from ${mind.mem.runs} earlier run${mind.mem.runs === 1 ? '' : 's'}.`; };
+const keys = new Set(); let state = 'title', g = null, useBand = false, resting = null, padBefore = [], calib = null, breakOffered = false;
+
+// ---------- picture ----------
+const composer = new EffectComposer(world.renderer), renderPass = new RenderPass(new THREE.Scene(), cam), bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.75);
+const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, time: { value: 0 }, fear: { value: 0 }, beat: { value: 0 }, hurt: { value: 0 } },
+  vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;uniform float time,fear,beat,hurt;varying vec2 u;
+  float n(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+  void main(){vec2 c=u-.5;float r=dot(c,c);vec2 w=u-c*r*(.04+fear*.1+beat*fear*.09);vec2 o=c*r*(.012+fear*.045+hurt*.1);
+  vec3 k=vec3(texture2D(tDiffuse,w+o).r,texture2D(tDiffuse,w).g,texture2D(tDiffuse,w-o).b);
+  float l=dot(k,vec3(.3,.59,.11));k=mix(k,vec3(l)*vec3(1.05,.98,.92),fear*.45);
+  k*=1.-smoothstep(.1,.62-fear*.17-beat*fear*.08,r);k+=vec3(.2,.004,0.)*(beat*fear*.45+hurt)*smoothstep(.06,.5,r);
+  k+=(n(u*913.+fract(time)*7.)-.5)*(.018+fear*.03);gl_FragColor=vec4(max(k,0.),1.);}` });
+composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(lens);
+function resize() { const r = Math.min(devicePixelRatio, 1.5); world.renderer.setPixelRatio(r); world.renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(r); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ---------- input ----------
+addEventListener('keydown', (e) => { if (state === 'play' && ['Space', 'Tab', 'ControlLeft'].includes(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); if (state === 'play') { if (e.code === 'KeyE') g.use = true; if (e.code === 'KeyF') toggleTorch(); if (e.code === 'KeyM') toggleMap(); if (e.code === 'Escape') pause(); } });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('mousemove', (e) => { if (state === 'play' && document.pointerLockElement) look(e.movementX * 0.0021, e.movementY * 0.0021); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !g.pad) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
+$('view').addEventListener('click', () => state === 'play' && lock());
+const lock = () => { try { $('view').requestPointerLock()?.catch?.(() => {}); } catch { /* controller play works without it */ } };
+const look = (x, y) => { g.yaw -= x; g.pitch = clamp(g.pitch - y, -1.35, 1.35); };
+const toggleTorch = () => { g.torch = !g.torch; snd.hiss(2600, 0.03, 0.25); };
+let mapOn = true; const toggleMap = () => { mapOn = !mapOn; $('map').hidden = !mapOn; };
+const getPad = () => navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
+const rumble = (strong, weak, ms) => { if (g?.pad) getPad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong), weakMagnitude: clamp(weak) }).catch(() => {}); };
+function readPad() {
+  const p = getPad(), out = { x: 0, z: 0, lx: 0, ly: 0, sprint: false, hit: () => false }; if (!p) return out;
+  const dz = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86), down = p.buttons.map((b) => b.pressed), before = padBefore; padBefore = down;
+  Object.assign(out, { x: dz(p.axes[0]), z: dz(p.axes[1]), lx: dz(p.axes[2]), ly: dz(p.axes[3]), sprint: p.buttons[6]?.value > 0.3 || down[10], hit: (i) => down[i] && !before[i] });
+  if (g && (out.x || out.z || out.lx || out.ly || down.some(Boolean))) g.pad = true; return out;
+}
+
+// ---------- screens ----------
+const show = (id) => { for (const s of ['title', 'calib', 'pause', 'report']) $(s).hidden = s !== id; $('hud').hidden = !(state === 'play' || state === 'pause'); $(id)?.querySelector('.primary')?.focus({ preventScroll: true }); };
+const audioOn = () => { if (!snd.c) snd.start(); snd.c.resume(); snd.ramp(snd.master, 0.8, 0.1); };
+async function connect(all) {
+  audioOn(); $('status').textContent = 'Choose your band in the Chrome window…';
+  try {
+    if (!HeartBand.supported) throw new Error('Bluetooth is not available in this browser. Use Chrome on this PC.');
+    await band.connect(all); $('status').textContent = 'Connected. Waiting for a heartbeat…';
+    await new Promise((ok, no) => { if (band.live) return ok(); band.addEventListener('beat', ok, { once: true }); setTimeout(() => no(new Error('Connected, but no heart rate arrived. Check that the band is on your wrist and broadcasting.')), 20000); });
+    useBand = true; beginCalibration();
+  } catch (e) { $('all').hidden = false; $('status').textContent = e.name === 'NotFoundError' ? (/cancel/i.test(e.message) ? 'No device chosen. If the band was missing, check that heart rate broadcast is on.' : 'Chrome could not find a heart rate device or service. Check that broadcast is on.') : e.message; }
+}
+$('connect').onclick = () => connect(false); $('all').onclick = () => connect(true);
+$('sim').onclick = () => { audioOn(); useBand = false; beginCalibration(); };
+$('retry').onclick = () => { state = 'title'; show('title'); connect(true); };
+$('fallback').onclick = () => { useBand = false; beginCalibration(); };
+$('forget').onclick = () => { mind = new Mind(null); remember(); knows(); };
+knows();
+$('resume').onclick = () => { state = 'play'; show(); audioOn(); last = performance.now(); lock(); };
+$('quit').onclick = () => finish('quit');
+$('again').onclick = () => { audioOn(); if (useBand && !band.live) { state = 'title'; show('title'); $('status').textContent = 'The band stopped sending. Connect it again.'; return; } start(); };
+function pause(title = 'Paused', text = 'It is still listening.') { state = 'pause'; $('pauseTitle').textContent = title; $('pauseText').textContent = text; show('pause'); document.exitPointerLock?.(); voice.hush(); snd.ramp(snd.master, 0, 0.1); }
+function beginCalibration() { state = 'calib'; show('calib'); calib = { t: 0, need: useBand ? 25 : 4, values: [], tick: 0, silent: 0 }; $('calibHelp').hidden = true; $('bar').firstElementChild.style.width = 0; $('big').textContent = '--'; voice.warm(); }
+function stepCalibration(dt) {
+  const ok = !useBand || band.live; if (ok) calib.t += dt; calib.tick += dt;
+  if (calib.tick > 1) { calib.tick = 0; const v = useBand ? band.bpm : 70 + rand(-1, 1); if (ok) { calib.values.push(v); $('big').textContent = Math.round(v); } }
+  $('calibNote').textContent = ok ? (useBand ? 'Breathe normally.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.';
+  calib.silent = ok ? 0 : calib.silent + dt; $('calibHelp').hidden = calib.silent < 12; $('calibInfo').textContent = useBand ? band.details : '';
+  $('bar').firstElementChild.style.width = `${clamp(calib.t / calib.need) * 100}%`;
+  if (calib.t >= calib.need && calib.values.length) { resting = calib.values; try { start(); } catch (e) { state = 'title'; show('title'); $('status').textContent = `The game could not start: ${e.message}`; console.error(e); } }
+}
+
+// ---------- run ----------
+function start(seed = (Math.random() * 1e9) | 0) {
+  const level = makeLevel(seed), heart = new HeartModel(); heart.calibrate(resting ?? [70]);
+  world.build(level); renderPass.scene = world.scene; mind.begin();
+  g = { t: 0, level, heart, sim: new SimulatedHeart(heart.baseline), director: new FearDirector(Math.random, mind.mem.scares), events: [], pos: at(level.start, 1.62), yaw: Math.PI, pitch: 0, eye: 1.62, torch: true, fuses: 0, lives: 2, hidden: null, stamina: 1, tired: false, bob: 0, move: 'still',
+    beast: { pos: at(level.creature), mode: 'dormant', wake: 26, target: null, step: 0, click: 4, notice: 0, chaseT: 0, quiet: 0, speed: 0, rage: 0, pull: 0, scan: 0 },
+    phase: 0, beat: 0, hurt: 0, black: 0, lamp: 1, flicker: 0, quietBed: 0, later: [], sampleT: 0, lineT: -30, calmFrom: null, figureT: 0, grace: 0, over: false, peakT: 0, seen: new Set(), visited: new Map(), mapT: 0, circles: 0, circleHint: 0, pad: false, lost: false, hot: 0 };
+  state = 'play'; show(); $('black').style.opacity = 0; $('slats').hidden = true; $('line').style.opacity = 0; if (document.activeElement) document.activeElement.blur(); lock(); last = performance.now();
+  hint('Find 3 fuses. Bring them back to this elevator.', 7); after(9, () => hint('It can hear your heart. Stay calm and it cannot find you.', 7)); after(20, () => speak('arrive'));
+}
+const after = (s, fn) => g.later.push({ t: g.t + s, fn });
+const mark = (label, major = true, rise = null) => { const e = { t: g.t, label, major, rise }; g.events.push(e); return e; };
+let hintTimer; function hint(text, s = 4) { $('hint').textContent = text; $('hint').style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(() => ($('hint').style.opacity = 0), s * 1000); }
+async function speak(kind, force) {
+  const run = g; if (!force && g.t - g.lineT < 24) return; g.lineT = g.t;
+  const fav = g.director.favourite(), text = await voice.line(kind, { bpm: Math.round(g.heart.bpm), rest: Math.round(g.heart.baseline), fuses: g.fuses, fear: fav && SCARES[fav], habits: mind.facts() });
+  if (g !== run || state !== 'play' || g.over) return;
+  $('line').textContent = text; $('line').style.opacity = 1; voice.say(text); setTimeout(() => ($('line').style.opacity = 0), 6000);
+}
+const cellOf = (p) => ({ x: Math.round(p.x / C), z: Math.round(p.z / C) });
+const open = (x, z) => g.level.grid[z]?.[x] === 0;
+function collide(p, r = 0.36) {
+  const c = cellOf(p); for (let z = c.z - 1; z <= c.z + 1; z++) for (let x = c.x - 1; x <= c.x + 1; x++) if (!open(x, z)) box(p, x * C, z * C, C / 2, C / 2, r);
+  for (const l of world.lockers) box(p, l.pos.x, l.pos.z, l.dx ? 0.3 : 0.43, l.dx ? 0.43 : 0.3, r); for (const f of world.fuses) box(p, f.pos.x, f.pos.z, 0.25, 0.25, r);
+}
+function box(p, cx, cz, hx, hz, r) { const nx = clamp(p.x, cx - hx, cx + hx), nz = clamp(p.z, cz - hz, cz + hz), dx = p.x - nx, dz = p.z - nz, d = Math.hypot(dx, dz); if (d >= r) return; if (d > 1e-5) { p.x = nx + (dx / d) * r; p.z = nz + (dz / d) * r; } else { const ox = hx + r - Math.abs(p.x - cx), oz = hz + r - Math.abs(p.z - cz); if (ox < oz) p.x += Math.sign(p.x - cx || 1) * ox; else p.z += Math.sign(p.z - cz || 1) * oz; } }
+function sees(a, b) { const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 0.4); for (let i = 1; i < n; i++) { const q = i / n, c = cellOf({ x: a.x + (b.x - a.x) * q, z: a.z + (b.z - a.z) * q }); if (!open(c.x, c.z)) return false; } return true; }
+const forward = () => new THREE.Vector3(-Math.sin(g.yaw), 0, -Math.cos(g.yaw));
+
+function stepHeart(dt) {
+  const calmNow = g.hidden || g.move === 'still' || g.move === 'crouch', simBpm = g.sim.step(dt, { exertion: g.move === 'sprint' ? 1.2 : g.beast.mode === 'chase' ? 1.4 : 0, calm: calmNow && g.beast.mode !== 'chase' });
+  g.sampleT += dt; if (g.sampleT >= 1) {
+    g.sampleT = 0; if (!useBand) g.heart.push(simBpm, g.t); else if (band.live) g.heart.push(band.bpm, g.t);
+    const lost = useBand && !band.live; if (lost !== g.lost) { g.lost = lost; hint(lost ? 'Band signal lost. Trying to reconnect…' : 'Band reconnected.', 5); }
+    g.hot = useBand && band.live && band.bpm > 170 ? g.hot + 1 : 0; if (g.hot > 5 && !breakOffered) { breakOffered = true; pause('Take a break', `Your heart rate is ${band.bpm}. Rest until it settles, and stop if you feel unwell.`); }
+  }
+  const fear = g.heart.fear; g.phase += (g.heart.bpm / 60) * dt; g.beat = Math.max(0, g.beat - dt * 4.5);
+  if (g.phase >= 1) { g.phase %= 1; g.beat = 1; snd.heartbeat(g.quietBed > 0 ? Math.min(1, fear + 0.4) : fear); if (fear > 0.12 || g.hidden) rumble(0.18 + fear * 0.65, fear * 0.2, 75); setTimeout(() => state === 'play' && fear > 0.12 && rumble(0.1 + fear * 0.4, 0, 55), 210); }
+  if (fear > 0.65) g.peakT = g.t; else if (fear < 0.25 && g.t - g.peakT < 90 && g.peakT > 0) { g.peakT = -1; speak('calm'); }
+}
+
+function stepPlayer(dt, pad) {
+  look(pad.lx * Math.abs(pad.lx) * 2.7 * dt, pad.ly * Math.abs(pad.ly) * 2 * dt); if (pad.hit(0)) g.use = true; if (pad.hit(3)) toggleTorch(); if (pad.hit(12) || pad.hit(17)) toggleMap(); if (pad.hit(1)) g.padCrouch = !g.padCrouch; if (pad.hit(9)) return pause();
+  let x = pad.x + keys.has('KeyD') - keys.has('KeyA'), z = pad.z + keys.has('KeyS') - keys.has('KeyW'); const len = Math.hypot(x, z); if (len > 1) { x /= len; z /= len; }
+  const crouch = keys.has('KeyC') || keys.has('ControlLeft') || g.padCrouch, wants = keys.has('ShiftLeft') || pad.sprint; if (g.tired && g.stamina > 0.35) g.tired = false;
+  const moving = !g.hidden && len > 0.1, sprint = moving && wants && !crouch && !g.tired && g.stamina > 0; g.move = !moving ? 'still' : crouch ? 'crouch' : sprint ? 'sprint' : 'walk';
+  g.stamina = clamp(g.stamina + (sprint ? -dt / 7 : dt / 9)); if (g.stamina <= 0) g.tired = true; $('stamina').style.opacity = g.stamina < 0.99 ? 1 : 0; $('stamina').firstElementChild.style.width = `${g.stamina * 100}%`;
+  if (moving) { const fromX = g.pos.x, fromZ = g.pos.z, v = { crouch: 1.25, walk: 2.45, sprint: 4.6 }[g.move] * dt, s = Math.sin(g.yaw), c = Math.cos(g.yaw); g.pos.x += (x * c + z * s) * v; g.pos.z += (z * c - x * s) * v; collide(g.pos); const b = g.bob; g.bob += v * 1.45; if ((g.bob | 0) !== (b | 0)) { snd.step({ crouch: 0.06, walk: 0.26, sprint: 0.55 }[g.move]); const mx = g.pos.x - fromX, mz = g.pos.z - fromZ; if (mx || mz) world.footprint(g.pos, Math.atan2(-mx, -mz)); } }
+  g.eye += ((crouch && !g.hidden ? 1.0 : 1.62) - g.eye) * Math.min(1, dt * 9); interact(); g.use = false;
+}
+function interact() {
+  let label = '', act = null; const key = g.pad ? '✕' : 'E';
+  if (g.hidden) { label = `${key}  Leave the locker`; act = () => { const l = g.hidden; g.hidden = null; g.pos.set(l.x * C, 0, l.z * C); $('slats').hidden = true; g.beast.feinted = false; snd.locker(); }; }
+  else {
+    const f = forward(), near = (o, r) => { const dx = o.x - g.pos.x, dz = o.z - g.pos.z, d = Math.hypot(dx, dz); return d < r && (d < 0.8 || (dx * f.x + dz * f.z) / d > 0.45); };
+    const fuse = world.fuses.find((o) => !o.taken && near(o.pos, 1.8)), locker = world.lockers.find((o) => near(o.pos, 1.9)), exit = near(world.exit.position, 2.2);
+    if (fuse) { label = `${key}  Take the fuse`; act = () => { fuse.taken = true; fuse.core.visible = false; fuse.light.intensity = 0; g.fuses++; snd.pickup(); mark(`Took fuse ${g.fuses} of 3`); g.beast.wake = Math.min(g.beast.wake, g.t + 5); if (g.fuses === 3) { world.exitLamp.material.emissive.set(0x35ff7a); world.exitLight.color.set(0x35ff7a); snd.power(); hint('The elevator has power. Get back to it.', 7); speak('last', true); hear(cellOf(g.pos)); } else { hint(`${3 - g.fuses} left.`); speak('fuse'); } }; }
+    else if (exit) { label = g.fuses === 3 ? `${key}  Leave` : `Needs ${3 - g.fuses} more fuse${g.fuses === 2 ? '' : 's'}`; if (g.fuses === 3) act = () => finish('escaped'); }
+    else if (locker) { label = `${key}  Hide`; act = () => { g.hidden = locker; g.hideT = g.t; g.yaw = Math.atan2(locker.dx, locker.dz); g.pitch = 0; $('slats').hidden = false; snd.locker(); mind.hid(); const b = g.beast; if (b.mode === 'chase' && b.pos.distanceTo(at(locker)) < 3.2) b.pull = 1.2; else if (b.mode === 'chase') { b.mode = 'search'; b.checked = false; b.checking = null; b.target = { x: locker.x, z: locker.z }; b.until = g.t + 14; } if (!g.saidHide) { g.saidHide = true; hint('Slow your heart. It is listening at the door.', 5); } }; }
+  }
+  $('prompt').textContent = label; if (g.use && act) act();
+}
+const hear = (c) => { const b = g.beast; if (b.mode !== 'chase') { b.mode = 'investigate'; b.target = c; } };
+
+function stepBeast(dt) {
+  const b = g.beast, fear = g.heart.fear, me = cellOf(g.hidden ? at(g.hidden) : g.pos), bc = cellOf(b.pos);
+  world.beast.group.visible = b.mode !== 'dormant'; if (b.mode === 'dormant') { if (g.t > b.wake) b.mode = 'patrol'; return; }
+  b.scan -= dt; if (b.scan <= 0) { b.scan = 0.2; b.cells = distances(g.level, me)[bc.z][bc.x]; }
+  const flat = Math.hypot(b.pos.x - g.pos.x, b.pos.z - g.pos.z), dist = Math.min(b.cells, flat / C + 0.4), radius = hearingRadius({ fear, move: g.move, hidden: !!g.hidden }), heard = dist < radius && g.t > g.grace;
+  b.notice = clamp(b.notice + (heard ? dt * (0.45 + 1.5 * (1 - dist / (radius + 0.01))) : -dt * 0.3)); let speed = 1.45; b.hush = false; mind.observe(me, fear, g.t, dt, b.mode === 'chase');
+  if (g.hidden) { if (heard && dist < 1.9 && fear > 0.45) b.pull += dt * 0.32 * (0.5 + fear); else b.pull = Math.max(0, b.pull - dt * 0.4); if (b.pull >= 1 && flat < 3.4) return caught(true); }
+  if (b.mode !== 'chase') {
+    if (heard && b.notice > 0.35 && (b.mode === 'patrol' || b.mode === 'search')) { b.mode = 'investigate'; b.target = me; snd.click(b.pos); }
+    if (b.mode === 'investigate' && heard) b.target = me;
+    if (!g.hidden && b.notice >= 1 && dist < 5) { b.mode = 'chase'; b.chaseT = b.quiet = 0; g.chases = (g.chases ?? 0) + 1; snd.roar(b.pos); snd.stinger(); rumble(1, 1, 500); g.sim.jolt(0.35); mark('It found you'); }
+  }
+  if (b.mode === 'chase') { speed = 3.1 + fear * 0.45; b.chaseT += dt; b.target = heard ? me : b.target ?? me; b.quiet = heard ? 0 : b.quiet + dt; if (b.quiet > 1.5 + fear * 2) { b.mode = 'search'; b.checked = false; b.checking = null; b.target = mind.predict(g.level, me, 2); b.until = g.t + 15; b.notice = 0.2; mark('You lost it'); speak('lost'); } }
+  if (b.mode === 'investigate') { speed = 2.3; if (bc.x === b.target.x && bc.z === b.target.z) { b.mode = 'search'; b.checked = false; b.checking = null; b.until = g.t + rand(7, 12); if (g.hidden && dist < 2.5) speak('hiding'); } }
+  if (b.mode === 'search') { speed = 1.15; if (g.t > b.until) { b.mode = 'patrol'; b.target = null; b.tactic = null; if (g.hidden && !b.feinted && Math.random() < 0.25 + mind.lockerHunch() * 0.6) startFeint(me); } else if (!b.target || (bc.x === b.target.x && bc.z === b.target.z)) { if (b.checking) knock(b.checking); const near = !b.checked && Math.random() < mind.lockerHunch() ? lockerNear(bc) : null; b.checking = near; if (near) { b.checked = true; b.target = { x: near.x, z: near.z }; } else { const o = DIRS.map(([x, z]) => ({ x: bc.x + x, z: bc.z + z })).filter((c) => open(c.x, c.z)); b.target = o[(Math.random() * o.length) | 0]; } } }
+  if (b.mode === 'patrol') speed = patrol(b, bc, me, dist, fear);
+  const direct = b.mode === 'chase' && !g.hidden && flat < 4 && sees(b.pos, g.pos), n = nextStep(g.level, bc, b.target ?? bc), goal = direct ? g.pos : at(n), dx = goal.x - b.pos.x, dz = goal.z - b.pos.z, d = Math.hypot(dx, dz);
+  if (d > 0.06) { const v = Math.min(d, speed * dt); b.pos.x += (dx / d) * v; b.pos.z += (dz / d) * v; const turn = Math.atan2(dx, dz) - world.beast.group.rotation.y; world.beast.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 7); }
+  b.speed += ((d > 0.06 ? speed : 0) - b.speed) * Math.min(1, dt * 6); b.rage += ((b.mode === 'chase' ? 1 : 0) - b.rage) * Math.min(1, dt * 5);
+  world.beast.group.position.set(b.pos.x, 0, b.pos.z); world.beast.animate(dt, b.speed, b.rage);
+  const ear = { x: b.pos.x, y: 1.7, z: b.pos.z }; b.step += b.speed * dt; if (b.step > 0.95) { b.step = 0; if (b.hush) snd.step(0.22, ear); else snd.beastStep(ear, b.mode === 'chase'); if (flat < 6) rumble(0.25 * (1 - flat / 6), 0.1, 60); }
+  b.click -= dt; if (b.click < 0) { b.click = b.hush ? rand(9, 14) : rand(3, 8); if (!b.hush || Math.random() < 0.5) snd.click(ear); } snd.place(snd.beastPan, ear); snd.ramp(snd.breath, (0.55 + Math.sin(g.t * 2.2) * 0.4) * (b.hush ? 0.3 : 1), 0.15); snd.ramp(snd.dread, b.mode === 'chase' ? 0.7 : clamp(1 - flat / 9) * 0.25, 0.5);
+  if (!g.hidden && flat < 0.95 && b.mode === 'chase' && g.t > g.grace) caught(false);
+}
+
+/** Patrol: carry out the current tactic. Returns walking speed. */
+function patrol(b, bc, me, dist, fear) {
+  const there = b.target && bc.x === b.target.x && bc.z === b.target.z;
+  if (b.feint) { // walk off loudly, creep back, wait by the locker
+    if (!g.hidden) { b.feint = 0; b.tactic = null; return 1.45; }
+    if (b.feint === 1 && there) { b.feint = 2; b.target = { x: g.hidden.x, z: g.hidden.z }; } else if (b.feint === 2 && there) { b.feint = 3; b.wait = g.t + 8; } else if (b.feint === 3 && g.t > b.wait) { b.feint = 0; b.tactic = null; b.target = null; mind.reliefUntil = g.t + 14; }
+    b.hush = b.feint > 1; return b.feint === 3 ? 0 : b.feint === 2 ? 1.7 : 2;
+  }
+  if (!b.tactic || g.t > b.tacticEnd) {
+    if (b.tactic && !b.spoiled) { const before = g.heart.windowStat(b.tacticAt - 10, b.tacticAt), after = g.heart.windowStat(b.tacticAt + 3, g.t); if (before && after) mind.learn(b.tactic, after.mean - before.mean); }
+    b.tactic = mind.choose(g.t); b.tacticAt = g.t; b.tacticEnd = g.t + rand(24, 38); b.spoiled = false; b.target = null;
+  }
+  const pick = () => { b.target = mind.target(g.level, b.tactic, { me, beast: bc, fear, t: g.t, goals: g.fuses === 3 ? [g.level.start] : world.fuses.filter((f) => !f.taken).map((f) => ({ x: f.x, z: f.z })) }); };
+  if (b.tactic === 'stalk') { b.hush = true; if (dist >= 3 && dist <= 5) return 0; if (!b.target || there) pick(); return 2; }
+  if (b.tactic === 'ambush') { if (!b.target) pick(); b.hush = dist < 9; return there ? 0 : 2; }
+  if (!b.target || there) pick(); return b.tactic === 'cutoff' ? 1.9 : 1.45;
+}
+function startFeint(me) { const b = g.beast, d = distances(g.level, me), o = g.level.cells.filter((c) => d[c.z][c.x] === 4 || d[c.z][c.x] === 5); if (!o.length) return; b.feint = 1; b.feinted = true; b.tactic = 'roam'; b.target = o[(Math.random() * o.length) | 0]; }
+function lockerNear(c) { const d = distances(g.level, c); return world.lockers.filter((l) => d[l.z][l.x] <= 5).sort((a, b) => d[a.z][a.x] - d[b.z][b.x])[0]; }
+/** It tests a locker. A calm heart survives this; a loud one may not. */
+function knock(l) { snd.bang({ x: l.pos.x, y: 1.4, z: l.pos.z }); if (g.hidden === l) { rumble(1, 0.7, 260); g.hurt = 0.25; after(0.4, () => { if (!g.over) g.hurt = 0; }); g.sim.jolt(0.15); if (g.heart.fear > 0.45) g.beast.pull += 0.35; mark('It hit your locker'); } }
+
+function caught(fromLocker) {
+  g.lives--; g.over = true; g.hurt = 1; g.hidden = null; $('slats').hidden = true; snd.roar(); snd.stinger(); rumble(1, 1, 900); g.sim.jolt(0.6); mark(fromLocker ? 'It heard you in the locker' : 'It caught you');
+  const b = g.beast, f = new THREE.Vector3(b.pos.x - g.pos.x, 0, b.pos.z - g.pos.z); if (f.lengthSq() < 0.01) f.set(0, 0, 1); f.normalize(); b.pos.set(g.pos.x + f.x * 0.85, 0, g.pos.z + f.z * 0.85); g.yaw = Math.atan2(-f.x, -f.z); g.pitch = 0.12;
+  world.beast.group.visible = true; world.beast.group.position.copy(b.pos); world.beast.group.rotation.y = Math.atan2(-f.x, -f.z); g.torch = true;
+  after(1.15, () => { g.black = 1; snd.ramp(snd.dread, 0, 0.1);
+    if (g.lives <= 0) return after(1.6, () => finish('dead'));
+    after(2.6, () => { const d = distances(g.level, cellOf(g.pos)), far = g.level.cells.filter((c) => d[c.z][c.x] > 8 && !g.level.fuses.some((q) => q.x === c.x && q.z === c.z)), here = cellOf(g.pos), c = far[(Math.random() * far.length) | 0]; b.pos.copy(at(here)); g.pos.copy(at(c, 1.62)); Object.assign(b, { mode: 'patrol', target: null, tactic: null, feint: 0, notice: 0, pull: 0, quiet: 0 }); g.grace = g.t + 14; mind.mercy(g.t, 35); g.over = false; g.black = 0; g.hurt = 0; g.stamina = 1; speak('caught', true); hint('It let you go. It will not do that twice.', 6); }); });
+}
+
+function scare(e) {
+  g.events.push(e); g.beast.spoiled = true; const f = forward(), behind = { x: g.pos.x - f.x * 2.4, y: 1.6, z: g.pos.z - f.z * 2.4 };
+  if (e.kind === 'whisper') { const s = Math.random() < 0.5 ? 1 : -1; snd.whisper({ x: g.pos.x + f.z * s * 0.7, y: 1.65, z: g.pos.z - f.x * s * 0.7 }); }
+  if (e.kind === 'darkness') { g.flicker = 1.3; after(1.3, () => { g.dark = g.t + 6.5; snd.tone(120, 30, 0.7, 0.4); }); after(4.6, () => snd.click({ ...behind })); }
+  if (e.kind === 'footsteps') for (let i = 0; i < 6; i++) after(0.5 + i * (0.62 - i * 0.06), () => { const q = forward(), r = 5.5 - i * 0.8; snd.step(0.9, { x: g.pos.x - q.x * r, y: 0.1, z: g.pos.z - q.z * r }); });
+  if (e.kind === 'silence') { g.quietBed = 6; after(6, () => { snd.bang(behind); g.flicker = 0.7; rumble(1, 0.6, 320); g.sim.jolt(0.12); }); }
+  if (e.kind === 'figure') { const c = g.level.cells.map((q) => ({ q, d: Math.hypot(q.x * C - g.pos.x, q.z * C - g.pos.z) })).filter(({ q, d }) => d > 5 && d < 15 && ((q.x * C - g.pos.x) * f.x + (q.z * C - g.pos.z) * f.z) / d > 0.88 && sees(g.pos, at(q))).sort((a, b) => b.d - a.d)[0]; if (c) { world.figure.group.position.copy(at(c.q)); world.figure.group.rotation.y = Math.atan2(g.pos.x - c.q.x * C, g.pos.z - c.q.z * C); world.figure.group.visible = true; g.figureT = 3; g.flicker = 0.4; after(0.35, () => { snd.stinger(); rumble(0.9, 0.7, 260); }); } else { snd.whisper(behind); } }
+  g.sim.jolt({ whisper: 0.12, darkness: 0.2, footsteps: 0.22, silence: 0.26, figure: 0.32 }[e.kind]); after(9, () => g.heart.fear > 0.3 && speak('scare'));
+}
+
+function stepWorld(dt) {
+  const due = g.later.filter((l) => l.t <= g.t); g.later = g.later.filter((l) => l.t > g.t); for (const l of due) l.fn(); if (state !== 'play') return; g.flicker = Math.max(0, g.flicker - dt); const wasQuiet = g.quietBed > 0; g.quietBed = Math.max(0, g.quietBed - dt); snd.ramp(snd.bed, wasQuiet ? 0 : 1, wasQuiet ? 0.3 : 1);
+  if (g.figureT > 0) { g.figureT -= dt; world.figure.animate(dt, 0, 0); const d = world.figure.group.position.distanceTo(g.pos); if (g.figureT <= 0 || d < 4) { g.figureT = 0; world.figure.group.visible = false; g.flicker = 0.35; } }
+  const fear = g.heart.fear, dark = g.dark > g.t, jitter = g.flicker > 0 ? (Math.sin(g.t * 31) > 0.1 ? 0.25 : 0.95) : 1; world.light(g.pos, (dark ? 0 : jitter) * (0.62 + g.beat * 0.25 * (0.3 + fear))); world.peek.intensity = g.hidden ? 7 : 0; if (g.hidden) world.peek.position.set(g.hidden.x * C - g.hidden.dx * 0.6, 2.7, g.hidden.z * C - g.hidden.dz * 0.6);
+  const shake = fear * 0.006 + g.hurt * 0.045, bob = Math.sin(g.bob * Math.PI) * 0.035;
+  if (g.hidden) cam.position.set(g.hidden.pos.x - g.hidden.dx * 0.32, 1.6, g.hidden.pos.z - g.hidden.dz * 0.32); else cam.position.set(g.pos.x, g.eye + bob, g.pos.z);
+  cam.rotation.set(g.pitch + rand(-shake, shake), g.yaw + rand(-shake, shake), Math.sin(g.bob * Math.PI * 0.5) * 0.004); cam.updateMatrixWorld();
+  const dir = cam.getWorldDirection(new THREE.Vector3()), near = clamp(1 - g.beast.pos.distanceTo(g.pos) / 7), sputter = near > 0.2 && Math.sin(g.t * 23) * Math.sin(g.t * 7.1) > 0.75 - near * 0.4 ? 0.35 : 1;
+  world.torch.intensity = g.torch && !dark && !g.hidden ? 42 * jitter * sputter : g.over ? 14 : 0; const right = new THREE.Vector3(-dir.z, 0, dir.x); world.torch.position.copy(cam.position).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.2, 0)); world.torch.target.position.copy(cam.position).addScaledVector(dir, 6);
+  snd.listener(cam.position, dir); for (const f of world.fuses) f.core.rotation.y += dt; const o = +$('black').style.opacity || 0; $('black').style.opacity = o + (g.black - o) * Math.min(1, dt * 7);
+}
+/** Fill in the map, and speak up when the player is walking in circles. */
+function stepMap(dt) {
+  const c = cellOf(g.pos), k = key(c);
+  if (open(c.x, c.z) && k !== g.cellKey) {
+    g.cellKey = k; const before = g.visited.get(k), been = before !== undefined && g.t - before > 15; reveal(g.level, c, g.seen); g.visited.set(k, g.t);
+    g.circles = been ? g.circles + 1 : before === undefined ? 0 : g.circles;
+    if (g.circles >= 3 && g.t > g.circleHint && g.fuses < 3 && g.beast.mode !== 'chase') {
+      const n = wayToUnexplored(g.level, c, g.seen); g.circleHint = g.t + 25; g.circles = 0;
+      if (n) { const f = forward(), dx = n.x - c.x, dz = n.z - c.z, ahead = dx * f.x + dz * f.z, right = dz * f.x - dx * f.z; hint(`You have been here before. Try ${Math.abs(ahead) >= Math.abs(right) ? (ahead > 0 ? 'straight ahead' : 'going back') : right > 0 ? 'right' : 'left'}.`, 5); } else hint('You have been here before.', 4);
+    }
+  }
+  g.mapT -= dt; if (mapOn && g.mapT <= 0) { g.mapT = 0.08; drawMap($('map'), { level: g.level, seen: g.seen, visited: g.visited, pos: g.pos, yaw: g.yaw, fuses: world.fuses, lockers: world.lockers, powered: g.fuses === 3, C }); }
+}
+function stepHud() {
+  const fear = g.heart.fear; $('bpm').textContent = Math.round(g.heart.bpm); $('state').textContent = g.lost ? 'no signal' : (useBand ? '' : 'simulated, ') + (fear < 0.25 ? 'calm' : fear < 0.55 ? 'uneasy' : fear < 0.8 ? 'afraid' : 'it hears you'); $('heart').style.setProperty('--beat', 1 + g.beat * 0.7);
+  $('fuses').textContent = `Fuses ${g.fuses} of 3`; const air = (g.t - (g.hideT ?? 0)) % 10, inn = air < 4; $('breathe').hidden = !g.hidden; if (g.hidden) { $('breathe').style.setProperty('--air', inn ? 0.4 + (air / 4) * 0.6 : 1 - ((air - 4) / 6) * 0.6); $('breathe').lastElementChild.textContent = inn ? 'breathe in' : 'breathe out'; }
+}
+
+// ---------- ending ----------
+const spell = (t) => `${t >= 60 ? `${(t / 60) | 0} minutes ` : ''}${(t | 0) % 60} seconds`;
+async function finish(how) {
+  const run = g; state = 'report'; show('report'); document.exitPointerLock?.(); voice.hush(); snd.ramp(snd.master, 0, 0.5); $('black').style.opacity = 0;
+  mind.end(how, g.director.stats); const learned = mind.facts(); if (mind.mem.runs === 1) learned.pop(); remember(); knows(); $('learned').replaceChildren(...learned.map((x) => { const li = document.createElement('li'); li.textContent = x; return li; })); $('learnedTitle').hidden = !learned.length;
+  const s = g.heart.samples, peak = s.reduce((a, b) => (b.bpm > a.bpm ? b : a), { bpm: g.heart.baseline, t: 0 }), avg = s.length ? s.reduce((a, b) => a + b.bpm, 0) / s.length : g.heart.baseline, fav = g.director.favourite(), favLabel = fav ? SCARES[fav] : null;
+  $('verdict').textContent = { escaped: 'You got out.', dead: 'Your heart gave you away.', quit: 'You left early.' }[how]; $('note').textContent = favLabel ? `What got to you most: ${favLabel.toLowerCase()}.` : 'Nothing got to you for long enough to measure.';
+  $('stats').replaceChildren(...[['Peak', `${Math.round(peak.bpm)} bpm`], ['Average', `${Math.round(avg)} bpm`], ['Resting', `${Math.round(g.heart.resting)} bpm`], ['Survived', clock(g.t)], ['Chases', g.chases ?? 0], ['Fuses', `${g.fuses} of 3`]].map(([k, v]) => { const d = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'); b.textContent = v; n.textContent = k; d.append(b, n); return d; }));
+  drawReport($('chart'), $('rows'), $('tip'), { samples: s, events: g.events, baseline: g.heart.resting, duration: Math.max(1, g.t) });
+  $('source').textContent = useBand ? 'Measured by your band. Wrist readings lag by a few seconds, so “rise” is the peak 3 to 16 seconds after each scare. For entertainment, not medical use.' : 'This pulse was simulated, not measured. Connect the band to see your own.';
+  const text = await voice.report(`Outcome: ${{ escaped: 'escaped alive', dead: 'caught by the creature', quit: 'gave up and left' }[how]}. Resting heart rate ${Math.round(g.heart.resting)}, peak ${Math.round(peak.bpm)}. The whole run lasted ${spell(g.t)}. Fuses collected: ${g.fuses} of 3. Times chased ${g.chases ?? 0}. Scare that raised the pulse most: ${favLabel ?? 'none measured'}. ${learned.join(' ')}`);
+  if (text && g === run && state === 'report') $('note').textContent = text;
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function step(dt) {
+  const pad = readPad(); if (state === 'calib') return stepCalibration(dt);
+  if (state !== 'play') { if (pad.hit(0)) document.querySelector('.screen:not([hidden]) .primary')?.click(); else if (state === 'pause' && pad.hit(9)) $('resume').click(); return; }
+  g.t += dt; stepHeart(dt); if (state !== 'play') return; if (!g.over) stepPlayer(dt, pad); if (state !== 'play') return; if (!g.over) stepBeast(dt); else world.beast.animate(dt, 0, 1);
+  if (!g.over) { const e = g.director.update(g.t, g.heart, g.beast.mode === 'chase' || !!g.hidden || g.t < g.grace || mind.mood(g.t) === 'relief'); if (e) scare(e); if (mind.mood(g.t) === 'press') g.director.next -= dt * 0.8; }
+  stepWorld(dt); if (state === 'play') { stepMap(dt); stepHud(); }
+}
+function backdrop(now, dt) {
+  const t = now / 1000, thump = Math.max(0, 1 - ((t * 1.1) % 1) * 4); cam.position.set(C, 1.6, C); cam.rotation.set(0, -Math.PI / 2 + 0.28 + Math.sin(t / 5) * 0.03, 0); cam.updateMatrixWorld();
+  if (world.level.grid[1][2]) cam.rotation.y = Math.PI + 0.28; const side = world.level.grid[1][2] ? [0, 1] : [1, 0];
+  const b = world.beast; b.group.position.set(C + side[0] * 3.1, 0, C + side[1] * 3.1); b.group.rotation.y = Math.atan2(-side[0], -side[1]); b.animate(dt, 0, 0); world.torch.position.copy(cam.position).y -= 0.9; world.torch.target.position.copy(b.group.position).y = 1.7; world.torch.intensity = 24 + thump * 30; world.light(cam.position, 0.2 + thump * 0.3);
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); if (state === 'report' || state === 'calib') return;
+  const u = lens.uniforms; u.time.value = (now / 1000) % 100;
+  if (!g || state === 'title') { backdrop(now, dt); composer.render(); return; }
+  u.fear.value = g.heart.fear; u.beat.value = g.beat; u.hurt.value = g.hurt; composer.render();
+}
+world.build(makeLevel(7)); renderPass.scene = world.scene;
+requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).has('test')) window.__pulse = { snd, startFeint, knock, get mind() { return mind; }, Mind, setMind: (m) => (mind = m), get g() { return g; }, get state() { return state; }, step, start, finish, world, voice, caught, scare, keys, useBand: (v) => (useBand = v), band };
