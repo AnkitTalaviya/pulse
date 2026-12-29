@@ -28,9 +28,12 @@ Find 3 fuses, return to the elevator and stay alive until it arrives. Controls a
 
 - **The Listener** is blind and hears your heart. Calm down, hide, or drop a **decoy heart** to lure it away. Later it hunts from the ceiling.
 - **The Echo** wakes after the first fuse. It takes one step with every beat of your heart, and only your flashlight holds it still.
+- **Focus** (hold R or L1) shuts your eyes and listens. Each heartbeat shows what is near, through walls, and further when you are calm. The Echo can move while you do it.
 - **The elevator** comes faster when you are calm.
+- **Twists** change the rules of every run after your first.
+- **The heartbeat you hear can lie.** The number on screen never does. Turn this off with **Honest heartbeat** on the title screen.
 
-> **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition or photosensitive epilepsy. Not a medical device.
+> **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition, panic disorder or photosensitive epilepsy. Not a medical device.
 
 ## Will my device work?
 
@@ -57,6 +60,10 @@ Only the first row has been tested. The rest is what we expect, and it varies by
 
 Tried another device? Please open an issue and say whether it worked.
 
+## Built on research
+
+The pacing, scares and heartbeat mechanics follow published studies on fear, enjoyment and biofeedback games. [What we used, and how sure we are](docs/RESEARCH.md).
+
 ## Details
 
 - **Band:** any monitor using the standard Bluetooth heart rate service. Turn on heart rate broadcast first. A simulated pulse is available without one.
@@ -72,6 +79,8 @@ Tried another device? Please open an issue and say whether it worked.
 | `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares |
 | `src/world.js` | 3D level and lighting |
 | `src/creatures.js` | Models and movement of the Listener and the Echo |
+| `src/pacing.js` | Build, peak and relax cycle, omens, run twists |
+| `src/sense.js` | The Focus ability |
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
 | `src/lines.js` | Everything the creature says without AI. Add your own lines here |
 | `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |

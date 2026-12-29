@@ -1,12 +1,12 @@
 :root{--ink:#e9e4d8;--dim:#a29c8f;--line:#37332e;--red:#e5533d;--bg:#0b0a09}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow:hidden}
-#view,#black,#slats,#hud{position:fixed;inset:0;width:100%;height:100%}#black{background:#000;opacity:0;pointer-events:none}#hud{pointer-events:none}
+#view,#black,#slats,#sense,#hud{position:fixed;inset:0;width:100%;height:100%}#sense{opacity:0;pointer-events:none}#black{background:#000;opacity:0;pointer-events:none}#hud{pointer-events:none}
 #slats{background:repeating-linear-gradient(#050505 0 5vh,transparent 5.5vh 14.5vh,#050505 15vh);box-shadow:inset 0 0 22vh 5vh #000}
-.screen{position:fixed;inset:0;overflow:auto;padding:max(5vh,28px) max(8vw,24px);background:linear-gradient(90deg,#070606f2 30%,#07060600 75%)}
-#calib,#report{background:var(--bg)}h1{font:700 clamp(72px,15vw,190px)/.9 "Bahnschrift","Arial Narrow",sans-serif;margin:3vh 0 12px -.04em;color:var(--red)}h2{font:600 clamp(36px,5vw,64px)/1.05 "Bahnschrift",sans-serif;margin:0 0 10px}h3{font-size:15px;font-weight:600;margin:26px 0 4px}
-.lead{font-size:21px;max-width:62ch;margin:0 0 26px}.fine{color:var(--dim);font-size:14px;max-width:72ch}.row{display:flex;gap:12px;flex-wrap:wrap}
+.screen{position:fixed;inset:0;overflow:auto;padding:max(4vh,20px) max(8vw,24px);background:linear-gradient(90deg,#070606f2 30%,#07060600 75%)}
+#calib,#report{background:var(--bg)}h1{font:700 clamp(64px,min(13vw,20vh),170px)/.9 "Bahnschrift","Arial Narrow",sans-serif;margin:0 0 10px -.04em;color:var(--red)}h2{font:600 clamp(36px,5vw,64px)/1.05 "Bahnschrift",sans-serif;margin:0 0 10px}h3{font-size:15px;font-weight:600;margin:26px 0 4px}
+.lead{font-size:20px;max-width:62ch;margin:0 0 18px}.fine{margin:8px 0;color:var(--dim);font-size:14px;max-width:72ch}.row{display:flex;gap:12px;flex-wrap:wrap}
 button{font:600 16px "Segoe UI",sans-serif;color:var(--ink);background:#1b1917;border:1px solid #57514a;padding:13px 20px;border-radius:3px;cursor:pointer}button:hover{background:#2a2623}button:focus-visible{outline:3px solid #fff;outline-offset:2px}.primary{background:var(--red);border-color:var(--red);color:#170402}.primary:hover{background:#f56b55}.quiet{background:none;border:0;padding:4px 0;text-decoration:underline}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 22px;margin:28px 0;font-size:15px}dt{color:var(--dim)}dd{margin:0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 22px;margin:16px 0;font-size:14px}dt{color:var(--dim)}dd{margin:0}
 #big{font:700 150px/1 "Bahnschrift",sans-serif}#bar,#stamina{height:4px;background:#2b2724;max-width:420px;margin:18px 0}#bar i,#stamina i{display:block;height:100%;background:var(--red);width:0}
 #heart{position:absolute;left:32px;bottom:28px;display:flex;align-items:baseline;gap:10px;text-shadow:0 0 8px #000}#heart i{width:14px;height:14px;border-radius:50%;background:var(--red);transform:scale(var(--beat,1))}#bpm{font:600 40px/1 "Bahnschrift",sans-serif}#state{color:#c9c2b4}
 #fuses{white-space:pre;position:absolute;right:32px;bottom:32px;text-shadow:0 0 8px #000}#map{position:absolute;right:32px;bottom:72px;width:min(250px,21vw);height:min(250px,21vw);opacity:.85;background:#0009;border-radius:3px}#aim{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff8}

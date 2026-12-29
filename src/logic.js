@@ -37,7 +37,7 @@ export class HeartModel {
   get fear() { return clamp((this.bpm - this.baseline) / this.range); }
   windowStat(from, to) {
     const v = this.samples.filter((s) => s.t >= from && s.t <= to).map((s) => s.bpm);
-    return v.length ? { mean: v.reduce((a, b) => a + b, 0) / v.length, max: Math.max(...v), n: v.length } : null;
+    return v.length ? { mean: v.reduce((a, b) => a + b, 0) / v.length, max: Math.max(...v), min: Math.min(...v), n: v.length } : null;
   }
 }
 
@@ -132,12 +132,12 @@ export function nextStep(level, from, to) {
 /** How far away, in cells of walking distance, the creature can hear the player. */
 export function hearingRadius({ fear, move, hidden }) {
   if (hidden) return Math.max(0, fear - 0.25) * 3.8; // a calm heart in a locker is silent
-  return Math.max(1.2 + fear * 6.5, { still: 0, crouch: 1.1, walk: 2.6, sprint: 6 }[move]);
+  return Math.max(1.2 + fear * 6.5, { still: 0, crouch: 1.1, walk: 2.3, sprint: 6 }[move]);
 }
 
 export const SCARES = { whisper: 'Whispers', darkness: 'Darkness', footsteps: 'Footsteps behind you', silence: 'Silence, then noise', figure: 'The figure' };
 
-/** Learns which scare raises this player's pulse, then leans on it. */
+/** Learns how strongly each scare moves this player's pulse, then aims for "just right": enjoyable fear is a jolt, not a flood. */
 export class FearDirector {
   constructor(rand = Math.random, known = {}) {
     this.rand = rand; this.next = 28; this.pending = [];
@@ -149,11 +149,13 @@ export class FearDirector {
     const known = Object.keys(this.stats).filter((k) => this.stats[k].n && this.score(k) > 0);
     return known.length ? known.reduce((a, b) => (this.score(b) > this.score(a) ? b : a)) : null;
   }
-  choose() {
+  /** 1 at the target jolt, falling off when a scare is too weak or too much. */
+  fit(k, aim) { const s = this.score(k); return s === null ? 0.7 : 0.08 + Math.exp(-(((s - aim) / (aim * 0.75)) ** 2)); }
+  choose(aim = 9) {
     const keys = Object.keys(this.stats), fresh = keys.filter((k) => !this.stats[k].n && k !== this.last && !this.pending.some((p) => p.kind === k));
     if (fresh.length && this.rand() < 0.8) return fresh[(this.rand() * fresh.length) | 0];
     const pool = keys.filter((k) => k !== this.last || this.rand() < 0.3);
-    const w = pool.map((k) => Math.exp((this.score(k) ?? 3) / 4)); let r = this.rand() * w.reduce((a, b) => a + b, 0);
+    const w = pool.map((k) => this.fit(k, aim)); let r = this.rand() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < pool.length; i++) if ((r -= w[i]) <= 0) return pool[i];
     return pool.at(-1) ?? keys[0];
   }
@@ -163,13 +165,15 @@ export class FearDirector {
     this.pending = this.pending.filter((p) => {
       if (t < p.t + 16) return true;
       const before = heart.windowStat(p.t - 8, p.t + 1), after = heart.windowStat(p.t + 3, p.t + 16);
-      if (before && after && !p.spoiled) { p.event.rise = Math.round(after.max - before.mean); const s = this.stats[p.kind]; s.n++; s.sum += after.max - before.mean; }
+      // A braced body can slow its heart before it races, so a clear dip counts as a reaction too.
+      if (before && after && !p.spoiled) { const rise = after.max - before.mean, dip = before.mean - after.min; p.event.rise = Math.round(rise); const s = this.stats[p.kind]; s.n++; s.sum += Math.max(rise, dip * 0.7); }
       return false;
     });
     if (busy) { this.pending.forEach((p) => (p.spoiled = true)); this.next = Math.max(this.next, t + 12); return null; }
     if (t < this.next) return null;
-    const kind = this.choose(); this.last = kind; this.next = t + 24 + this.rand() * 18;
-    const event = { t, kind, label: SCARES[kind], rise: null }; this.pending.push({ t, kind, event });
+    const kind = this.choose(heart.range * 0.45); this.last = kind; this.next = t + 20 + this.rand() * 26;
+    // Half the scares announce themselves. The other half do not.
+    const delay = this.rand() < 0.5 ? 1.6 + this.rand() * 3 : 0, event = { t: t + delay, delay, kind, label: SCARES[kind], rise: null }; this.pending.push({ t: t + delay, kind, event });
     return event;
   }
 }

@@ -2,16 +2,16 @@
 import { DIRS, SCARES, distances } from './logic.js';
 
 export const TACTICS = { roam: 'wandering your usual routes', stalk: 'following you in silence', ambush: 'waiting near what you need', cutoff: 'getting ahead of you' };
-const blank = () => ({ v: 1, runs: 0, escapes: 0, deaths: 0, hides: 0, tactics: {}, scares: {} });
+const blank = () => ({ v: 1, runs: 0, escapes: 0, deaths: 0, hides: 0, calm: [], tactics: {}, scares: {} });
 const tidy = (o, keys) => Object.fromEntries(keys.filter((k) => Number.isFinite(o?.[k]?.n) && Number.isFinite(o[k].sum)).map((k) => [k, { n: o[k].n, sum: o[k].sum }]));
 
 export class Mind {
   constructor(saved, rand = Math.random) {
     this.rand = rand; this.mem = blank();
-    if (saved?.v === 1) { for (const k of ['runs', 'escapes', 'deaths', 'hides']) if (Number.isFinite(saved[k])) this.mem[k] = saved[k]; this.mem.tactics = tidy(saved.tactics, Object.keys(TACTICS)); this.mem.scares = tidy(saved.scares, Object.keys(SCARES)); }
+    if (saved?.v === 1) { for (const k of ['runs', 'escapes', 'deaths', 'hides']) if (Number.isFinite(saved[k])) this.mem[k] = saved[k]; if (Array.isArray(saved.calm)) this.mem.calm = saved.calm.filter((x) => x > 0 && x < 600).slice(-20); this.mem.tactics = tidy(saved.tactics, Object.keys(TACTICS)); this.mem.scares = tidy(saved.scares, Object.keys(SCARES)); }
     this.begin();
   }
-  begin() { this.heat = new Map(); this.hidesNow = 0; this.panic = 0; this.ease = 0; this.reliefUntil = -1; this.cell = null; this.heading = null; this.used = {}; }
+  begin() { this.phase = 'build'; this.calmNow = []; this.heat = new Map(); this.hidesNow = 0; this.panic = 0; this.ease = 0; this.reliefUntil = -1; this.cell = null; this.heading = null; this.used = {}; }
   /** Call regularly with where the player is and how they feel. */
   observe(cell, fear, t, dt, chased) {
     if (!this.cell || cell.x !== this.cell.x || cell.z !== this.cell.z) {
@@ -22,7 +22,9 @@ export class Mind {
     if (this.panic > 50 && !chased) { this.reliefUntil = t + 25; this.panic = 0; }
   }
   /** relief: let them recover. press: too comfortable. */
-  mood(t) { return t < this.reliefUntil ? 'relief' : this.ease > 55 ? 'press' : 'normal'; }
+  mood(t) { return t < this.reliefUntil || this.phase === 'relax' ? 'relief' : this.ease > 55 ? 'press' : 'normal'; }
+  /** Seconds the player took to settle after a fright. */
+  settled(s) { this.calmNow.push(s); }
   hid() { this.hidesNow++; this.mem.hides++; }
   /** How strongly it suspects lockers, 0..0.85. */
   lockerHunch() { return Math.min(0.85, this.hidesNow * 0.16 + (this.mem.runs ? Math.min(0.3, (this.mem.hides / this.mem.runs) * 0.06) : 0)); }
@@ -56,10 +58,14 @@ export class Mind {
     if (tactic === 'cutoff') { const c = this.predict(level, me); if (d[c.z][c.x] >= 3) return c; }
     return pick(ring(7 - fear * 5, 15 - fear * 7));
   }
-  end(how, scares) { this.mem.runs++; if (how === 'escaped') this.mem.escapes++; if (how === 'dead') this.mem.deaths++; for (const k in scares) if (scares[k].n) { const s = Math.min(1, 4 / scares[k].n); this.mem.scares[k] = { n: scares[k].n * s, sum: scares[k].sum * s }; } }
+  end(how, scares) {
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length; this.calmFact = null;
+    if (this.calmNow.length) { const now = avg(this.calmNow), old = this.mem.calm.length ? avg(this.mem.calm.slice(-5)) : null; this.calmFact = `You settled about ${Math.round(now)} seconds after a fright${old === null ? '.' : now < old * 0.9 ? `, faster than your usual ${Math.round(old)}.` : now > old * 1.1 ? `, slower than your usual ${Math.round(old)}.` : ', about the same as usual.'}`; this.mem.calm = [...this.mem.calm, now].slice(-20); }
+    this.mem.runs++; if (how === 'escaped') this.mem.escapes++; if (how === 'dead') this.mem.deaths++; for (const k in scares) if (scares[k].n) { const s = Math.min(1, 4 / scares[k].n); this.mem.scares[k] = { n: scares[k].n * s, sum: scares[k].sum * s }; } }
   /** True statements only: used by the voice and the end screen. */
   facts() {
     const f = [], best = Object.keys(TACTICS).filter((k) => this.score(k) > 1).sort((a, b) => this.score(b) - this.score(a))[0];
+    if (this.calmFact) f.push(this.calmFact);
     if (this.hidesNow) f.push(`You hid in lockers ${this.hidesNow} time${this.hidesNow > 1 ? 's' : ''} this run.`);
     const [cell, n] = [...this.heat].sort((a, b) => b[1] - a[1])[0] ?? []; if (cell && n >= 4) f.push(`You passed through the same spot ${n} times.`);
     if (best) f.push(`Your pulse rises most when it is ${TACTICS[best]}.`);

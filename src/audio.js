@@ -41,6 +41,18 @@ export class Sound {
   roar(at) { for (const f of [61, 83, 117, 173]) this.tone(f * 1.8, f * 0.7, 1.7, 0.45, { type: 'sawtooth', at }); this.hiss(700, 1.6, 1, { at, q: 0.7, attack: 0.12 }); }
   scream(k = 1) { for (const [f, d] of [[620, 0], [663, 0.02], [931, 0.05], [1287, 0.04]]) { this.tone(f, f * 1.9, 0.35, 0.13 * k, { type: 'sawtooth', delay: d }); this.tone(f * 1.9, f * 0.6, 1.1, 0.13 * k, { type: 'sawtooth', delay: d + 0.33 }); } this.hiss(3100, 1.3, 0.7 * k, { q: 1.6, attack: 0.05 }); }
   crack(at) { for (let i = 0; i < 4; i++) this.hiss(700 + Math.random() * 1900, 0.035, 1.1, { q: 5, at, delay: i * 0.022 + Math.random() * 0.012 }); this.tone(140, 60, 0.09, 0.5, { at }); }
+  omen() { this.tone(52, 49, 1.5, 0.3, { type: 'triangle' }); this.hiss(210, 1.2, 0.16, { q: 3, attack: 0.5 }); }
+  /** Off-screen life of the building: medium volume, no visible source. */
+  unseen(at, k) {
+    const v = 0.45 + k * 0.35; switch ((Math.random() * 6) | 0) {
+      case 0: for (let i = 0; i < 5; i++) this.hiss(240 + i * 25, 0.4, v, { at, q: 5, attack: 0.18, delay: i * 0.42 }); break; // something dragged
+      case 1: for (const d of [0, 0.4, 0.8]) this.tone(125, 70, 0.14, v, { at, delay: d }); break; // three knocks
+      case 2: this.tone(310, 205, 1.7, v * 0.28, { type: 'sawtooth', at }); this.tone(317, 212, 1.7, v * 0.28, { type: 'sawtooth', at }); break; // hinge
+      case 3: [392, 370, 440, 349].forEach((f, i) => this.tone(f, f * 0.985, 0.7, v * 0.22, { at, delay: i * 0.62 })); break; // someone humming
+      case 4: for (let i = 0; i < 9; i++) this.hiss(2100, 0.03, v, { q: 6, at, delay: i * 0.075 }); break; // small feet
+      default: this.tone(68, 44, 2.1, v, { at }); this.hiss(330, 1.8, v * 0.6, { at, q: 1.5, attack: 0.7 }); // a long breath
+    }
+  }
   drip(at) { this.tone(900 + Math.random() * 500, 380, 0.07, 0.35, { at }); this.hiss(420, 0.16, 0.25, { at, q: 2 }); }
   thud(at) { this.tone(88, 26, 0.5, 1.5, { at }); this.hiss(500, 0.3, 1, { at }); this.click(at); }
   decoyBeat(at) { this.tone(82, 46, 0.16, 1.3, { at }); this.tone(66, 40, 0.2, 1, { at, delay: 0.2 }); }

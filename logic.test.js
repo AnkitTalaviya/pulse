@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mind, TACTICS } from './src/mind.js';
+import { Pacing, TWISTS, chooseTwist } from './src/pacing.js';
 import { Writer } from './src/lines.js';
 import { chooseModel } from './src/voice.js';
 import * as L from './src/logic.js';
@@ -30,10 +31,10 @@ test('calm hides you, panic betrays you', () => {
   const r = (fear, move, hidden) => L.hearingRadius({ fear, move, hidden });
   assert.ok(r(0, 'still') < r(1, 'still')); assert.ok(r(1, 'still', true) < r(1, 'still')); assert.ok(r(0, 'still', true) < 1);
 });
-test('director learns the scare that works', () => {
-  const h = new L.HeartModel(), d = new L.FearDirector(L.rng(5)); h.calibrate([70]); let until = -1; const n = {};
-  for (let t = 0; t < 3000; t++) { const e = d.update(t, h, false); if (e) { if (t > 1500) n[e.kind] = (n[e.kind] ?? 0) + 1; if (e.kind === 'figure') until = t + 10; } h.push(t < until ? 95 : 70, t); }
-  assert.equal(d.favourite(), 'figure'); assert.equal(Object.entries(n).sort((a, b) => b[1] - a[1])[0][0], 'figure');
+test('director prefers a just-right jolt to one that is too weak or too much', () => {
+  const h = new L.HeartModel(), d = new L.FearDirector(L.rng(5)); h.calibrate([70]); let from = 0, until = -1, high = 70; const n = {};
+  for (let t = 0; t < 3000; t++) { const e = d.update(t, h, false); if (e) { if (t > 1500) n[e.kind] = (n[e.kind] ?? 0) + 1; from = e.t + 1; until = e.t + 14; high = 70 + ({ figure: 11, silence: 34 }[e.kind] ?? 0); } h.push(t >= from && t < until ? high : 70, t); }
+  assert.equal(d.favourite(), 'silence'); assert.equal(Object.entries(n).sort((a, b) => b[1] - a[1])[0][0], 'figure');
 });
 test('baseline follows slow drift but not a short scare', () => {
   const h = new L.HeartModel(); h.calibrate([70]); for (let i = 0; i < 70; i++) h.push(70, i); for (let i = 0; i < 15; i++) h.push(100, 70 + i); assert.ok(Math.abs(h.baseline - 70) < 1);
@@ -76,3 +77,12 @@ test('model choice: any local chat model, never cloud, embedding or slow reasoni
   assert.equal(chooseModel([]), null); assert.equal(chooseModel(undefined), null); assert.equal(chooseModel([m('qwen2.5:3b'), m('gemma3:4b')]), 'gemma3:4b'); assert.equal(chooseModel([m('some-new-model:7b')]), 'some-new-model:7b');
   assert.equal(chooseModel([m('nomic-embed-text'), m('deepseek-r1:8b'), m('big:cloud'), m('gemma3:4b', 3e9, { remote_host: 'x' }), m('llama3.1:70b', 4e10)]), null);
 });
+test('pacing cycles build, peak and relax, and always lets the player rest', () => {
+  const p = new Pacing(L.rng(6)), seen = []; let sounds = 0, omens = 0, relaxed = 0; for (let t = 0, f = 0.2; t < 900; t += 0.1) { f += ((p.phase === 'relax' ? 0.15 : 0.55) - f) * 0.004; const ph = p.update(t, 0.1, f, false); if (seen.at(-1) !== ph) seen.push(ph); if (p.sound(t)) { sounds++; assert.equal(ph, 'build'); } if (p.omen(t)) omens++; if (ph === 'relax') relaxed += 0.1; }
+  const s = seen.join(' '); assert.ok(s.includes('build peak relax build'), s); assert.ok(sounds > 20 && omens > 5); assert.ok(relaxed > 90 && relaxed < 450);
+  const q = new Pacing(L.rng(1)); assert.equal(q.update(1, 0.1, 0, true), 'peak'); for (let t = 1; t < 9; t += 0.1) assert.equal(q.update(t, 0.1, 1, true), 'peak'); for (let t = 9; t < 21; t += 0.1) q.update(t, 0.1, 1, false); assert.equal(q.phase, 'relax');
+});
+test('a heart that dips counts as a reaction', () => {
+  const h = new L.HeartModel(), d = new L.FearDirector(L.rng(5)); h.calibrate([80]); let e; for (let t = 0; t < 70; t++) { const x = d.update(t, h, t > 60 || !!e && t < e.t + 16 && false); e ??= x; h.push(e && t > e.t + 2 ? 66 : 80, t); } assert.ok(d.stats[e.kind].sum > 7); assert.ok(e.rise <= 0);
+});
+test('twists: none on the first run, never the same twice running', () => { assert.equal(chooseTwist(0, null), null); let last = null; for (let i = 0; i < 60; i++) { const t = chooseTwist(3, last); assert.ok(TWISTS[t] && t !== last); last = t; } });
