@@ -31,6 +31,8 @@ export class Voice {
   /** Look for Ollama. Not finding it is normal and changes nothing for the player. */
   async warm() {
     this.ready = false;
+    // Only when run locally: a public website poking at localhost would be blocked, or prompt for permission.
+    if (!['localhost', '127.0.0.1'].includes(location.hostname)) return false;
     try {
       const get = async (path) => (await fetch(URL_ + path, { signal: AbortSignal.timeout(3000) })).json();
       this.model = chooseModel((await get('/api/tags')).models); if (!this.model) return false;

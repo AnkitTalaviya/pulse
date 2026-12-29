@@ -12,13 +12,13 @@ You are trapped in the dark with something blind. It listens for your heart, rea
 
 ## Play
 
-You need Windows, Chrome and [Node.js](https://nodejs.org).
+**[Play in your browser](https://ankittalaviya.github.io/pulse/)**. Nothing to install. Use Chrome or Edge on a computer.
 
-1. Download or clone this repository.
-2. Double-click `Play PULSE.bat`. The first run installs three.js.
-3. Turn on heart rate broadcast on your band, then choose **Connect heart rate band**.
+Turn on heart rate broadcast on your band, then choose **Connect heart rate band**. No band? Use the simulated pulse.
 
-On other systems, run `npm install` and `node server.mjs`, then open http://localhost:8666 in Chrome.
+### Run it yourself
+
+You need [Node.js](https://nodejs.org). Download or clone this repository, then double-click `Play PULSE.bat` on Windows, or run `node server.mjs` and open http://localhost:8666 in Chrome.
 
 Find 3 fuses and return to the elevator. Controls are listed on the title screen.
 
@@ -53,7 +53,7 @@ Tried another device? Please open an issue and say whether it worked.
 
 - **Band:** any monitor using the standard Bluetooth heart rate service. Turn on heart rate broadcast first. A simulated pulse is available without one.
 - **Creature's voice:** built in. It reacts to your pulse, your habits and your past runs, with no AI, account or download needed.
-- **Optional AI voice:** if you already run [Ollama](https://ollama.com), the game finds it and lets a small model improvise the lines instead. Any suitable model works; `ollama pull gemma3:4b` is a good one. If it is missing or slow, the built-in voice takes over.
+- **Optional AI voice (only when you run the game yourself):** if you already run [Ollama](https://ollama.com), the game finds it and lets a small model improvise the lines instead. Any suitable model works; `ollama pull gemma3:4b` is a good one. If it is missing or slow, the built-in voice takes over.
 - **Privacy:** your pulse and the creature's memory of you stay on your own computer.
 - **Tests:** `npm test`. Adding `?test` to the address exposes `window.__pulse` for debugging.
 

@@ -1,2 +1,4 @@
 *.bat text eol=crlf
 * text=auto
+
+vendor/** -text
