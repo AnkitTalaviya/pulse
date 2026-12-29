@@ -27,7 +27,9 @@ Find 3 fuses and return to the elevator. Controls are listed on the title screen
 ## Details
 
 - **Band:** any monitor using the standard Bluetooth heart rate service. Turn on heart rate broadcast first. A simulated pulse is available without one.
-- **Creature's voice:** Ollama `gemma3:4b` on this PC, with written backup lines if Ollama is off.
+- **Creature's voice:** built in. It reacts to your pulse, your habits and your past runs, with no AI, account or download needed.
+- **Optional AI voice:** if you already run [Ollama](https://ollama.com), the game finds it and lets a small model improvise the lines instead. Any suitable model works; `ollama pull gemma3:4b` is a good one. If it is missing or slow, the built-in voice takes over.
+- **Privacy:** your pulse and the creature's memory of you stay on your own computer.
 - **Tests:** `npm test`. Adding `?test` to the address exposes `window.__pulse` for debugging.
 
 | File | Contains |
@@ -37,4 +39,5 @@ Find 3 fuses and return to the elevator. Controls are listed on the title screen
 | `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares |
 | `src/world.js` | 3D level and creature model |
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
-| `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, AI lines, sound, end screen |
+| `src/lines.js` | Everything the creature says without AI. Add your own lines here |
+| `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |

@@ -1,4 +1,4 @@
-// Tiny static server, reachable from this PC only.
+// Tiny static server, reachable only from the computer it runs on.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';

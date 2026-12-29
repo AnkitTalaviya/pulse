@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mind, TACTICS } from './src/mind.js';
+import { Writer } from './src/lines.js';
+import { chooseModel } from './src/voice.js';
 import * as L from './src/logic.js';
 const dv = (...b) => new DataView(Uint8Array.from(b).buffer);
 test('parses 8-bit, 16-bit and no-contact heart rate packets', () => {
@@ -56,4 +58,21 @@ test('it gets craftier when you win and gentler when you lose', () => {
 test('map only reveals what is in view; hints always lead to somewhere new', () => {
   for (let s = 0; s < 40; s++) { const l = L.makeLevel(s), seen = new Set(); let c = l.start, n = 0; L.reveal(l, c, seen); assert.ok(seen.size < 14); assert.ok([...seen].every((k) => { const [x, z] = k.split(',').map(Number); return l.grid[z][x] === 0; }));
     for (let w; (w = L.wayToUnexplored(l, c, seen)); ) { assert.equal(Math.abs(w.x - c.x) + Math.abs(w.z - c.z), 1); c = w; L.reveal(l, c, seen); assert.ok(n++ < 2000); } assert.equal(seen.size, l.cells.length); }
+});
+const KINDS = ['arrive', 'fuse', 'scare', 'calm', 'hiding', 'caught', 'lost', 'last'];
+test('built-in writer: every scene and situation gives a short, complete, unrepeated line', () => {
+  const R = L.rng(8); for (let i = 0; i < 400; i++) { const w = new Writer(R), runs = (R() * 5) | 0, c = { bpm: 60 + ((R() * 80) | 0), rest: 70, fuses: (R() * 4) | 0, hides: (R() * 5) | 0, runs, escapes: (R() * (runs + 1)) | 0, deaths: (R() * (runs + 1)) | 0, scare: [null, ...Object.keys(L.SCARES)][(R() * 6) | 0] };
+    for (const k of KINDS) { const said = Array.from({ length: 5 }, () => w.line(k, c)); assert.equal(new Set(said).size, 5, k); for (const x of said) { assert.ok(x.split(' ').length <= 16, x); assert.doesNotMatch(x, /undefined|NaN|null|\[|=>/); } } }
+});
+test('built-in writer never claims something untrue', () => {
+  const w = new Writer(L.rng(1)), c = { bpm: 72, rest: 70, fuses: 0, hides: 0, runs: 0, escapes: 0, deaths: 0, scare: null }, all = KINDS.flatMap((k) => Array.from({ length: 30 }, () => w.line(k, c))).join('\n');
+  assert.doesNotMatch(all, /came back|left me once|last time|A locker\. Again|always end up|Keep your little/);
+});
+test('autopsy is accurate for every ending', () => {
+  const w = new Writer(L.rng(2)); for (const how of ['escaped', 'dead', 'quit']) for (const seconds of [1, 59, 60, 61, 600]) for (const peak of [70, 85, 120]) for (const scare of [null, 'Darkness']) for (const chases of [0, 1, 4]) { const x = w.autopsy({ how, rest: 70, peak, seconds, fuses: 1, chases, hides: 0, scare }); assert.doesNotMatch(x, /undefined|NaN|null|\b1 (minutes|seconds|times)/); assert.ok(x.includes(String(peak - 70))); assert.ok(x.includes(seconds < 60 ? `${seconds} second` : `${(seconds / 60) | 0} minute`)); }
+});
+test('model choice: any local chat model, never cloud, embedding or slow reasoning models', () => {
+  const m = (name, size = 3e9, more) => ({ name, size, ...more });
+  assert.equal(chooseModel([]), null); assert.equal(chooseModel(undefined), null); assert.equal(chooseModel([m('qwen2.5:3b'), m('gemma3:4b')]), 'gemma3:4b'); assert.equal(chooseModel([m('some-new-model:7b')]), 'some-new-model:7b');
+  assert.equal(chooseModel([m('nomic-embed-text'), m('deepseek-r1:8b'), m('big:cloud'), m('gemma3:4b', 3e9, { remote_host: 'x' }), m('llama3.1:70b', 4e10)]), null);
 });

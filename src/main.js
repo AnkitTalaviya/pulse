@@ -61,7 +61,7 @@ const audioOn = () => { if (!snd.c) snd.start(); snd.c.resume(); snd.ramp(snd.ma
 async function connect(all) {
   audioOn(); $('status').textContent = 'Choose your band in the Chrome window…';
   try {
-    if (!HeartBand.supported) throw new Error('Bluetooth is not available in this browser. Use Chrome on this PC.');
+    if (!HeartBand.supported) throw new Error('Bluetooth is not available in this browser. Use Chrome or Edge on a computer with Bluetooth.');
     await band.connect(all); $('status').textContent = 'Connected. Waiting for a heartbeat…';
     await new Promise((ok, no) => { if (band.live) return ok(); band.addEventListener('beat', ok, { once: true }); setTimeout(() => no(new Error('Connected, but no heart rate arrived. Check that the band is on your wrist and broadcasting.')), 20000); });
     useBand = true; beginCalibration();
@@ -102,7 +102,7 @@ const mark = (label, major = true, rise = null) => { const e = { t: g.t, label, 
 let hintTimer; function hint(text, s = 4) { $('hint').textContent = text; $('hint').style.opacity = 1; clearTimeout(hintTimer); hintTimer = setTimeout(() => ($('hint').style.opacity = 0), s * 1000); }
 async function speak(kind, force) {
   const run = g; if (!force && g.t - g.lineT < 24) return; g.lineT = g.t;
-  const fav = g.director.favourite(), text = await voice.line(kind, { bpm: Math.round(g.heart.bpm), rest: Math.round(g.heart.baseline), fuses: g.fuses, fear: fav && SCARES[fav], habits: mind.facts() });
+  const fav = g.director.favourite(), text = await voice.line(kind, { bpm: Math.round(g.heart.bpm), rest: Math.round(g.heart.baseline), fuses: g.fuses, fear: fav && SCARES[fav], habits: mind.facts(), scare: fav, hides: mind.hidesNow, runs: mind.mem.runs, escapes: mind.mem.escapes, deaths: mind.mem.deaths });
   if (g !== run || state !== 'play' || g.over) return;
   $('line').textContent = text; $('line').style.opacity = 1; voice.say(text); setTimeout(() => ($('line').style.opacity = 0), 6000);
 }
@@ -247,17 +247,14 @@ function stepHud() {
 }
 
 // ---------- ending ----------
-const spell = (t) => `${t >= 60 ? `${(t / 60) | 0} minutes ` : ''}${(t | 0) % 60} seconds`;
-async function finish(how) {
-  const run = g; state = 'report'; show('report'); document.exitPointerLock?.(); voice.hush(); snd.ramp(snd.master, 0, 0.5); $('black').style.opacity = 0;
+function finish(how) {
+  state = 'report'; show('report'); document.exitPointerLock?.(); voice.hush(); snd.ramp(snd.master, 0, 0.5); $('black').style.opacity = 0;
   mind.end(how, g.director.stats); const learned = mind.facts(); if (mind.mem.runs === 1) learned.pop(); remember(); knows(); $('learned').replaceChildren(...learned.map((x) => { const li = document.createElement('li'); li.textContent = x; return li; })); $('learnedTitle').hidden = !learned.length;
   const s = g.heart.samples, peak = s.reduce((a, b) => (b.bpm > a.bpm ? b : a), { bpm: g.heart.baseline, t: 0 }), avg = s.length ? s.reduce((a, b) => a + b.bpm, 0) / s.length : g.heart.baseline, fav = g.director.favourite(), favLabel = fav ? SCARES[fav] : null;
-  $('verdict').textContent = { escaped: 'You got out.', dead: 'Your heart gave you away.', quit: 'You left early.' }[how]; $('note').textContent = favLabel ? `What got to you most: ${favLabel.toLowerCase()}.` : 'Nothing got to you for long enough to measure.';
+  $('verdict').textContent = { escaped: 'You got out.', dead: 'Your heart gave you away.', quit: 'You left early.' }[how]; $('note').textContent = voice.writer.autopsy({ how, rest: g.heart.resting, peak: peak.bpm, seconds: g.t, fuses: g.fuses, chases: g.chases ?? 0, hides: mind.hidesNow, scare: favLabel });
   $('stats').replaceChildren(...[['Peak', `${Math.round(peak.bpm)} bpm`], ['Average', `${Math.round(avg)} bpm`], ['Resting', `${Math.round(g.heart.resting)} bpm`], ['Survived', clock(g.t)], ['Chases', g.chases ?? 0], ['Fuses', `${g.fuses} of 3`]].map(([k, v]) => { const d = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'); b.textContent = v; n.textContent = k; d.append(b, n); return d; }));
   drawReport($('chart'), $('rows'), $('tip'), { samples: s, events: g.events, baseline: g.heart.resting, duration: Math.max(1, g.t) });
   $('source').textContent = useBand ? 'Measured by your band. Wrist readings lag by a few seconds, so “rise” is the peak 3 to 16 seconds after each scare. For entertainment, not medical use.' : 'This pulse was simulated, not measured. Connect the band to see your own.';
-  const text = await voice.report(`Outcome: ${{ escaped: 'escaped alive', dead: 'caught by the creature', quit: 'gave up and left' }[how]}. Resting heart rate ${Math.round(g.heart.resting)}, peak ${Math.round(peak.bpm)}. The whole run lasted ${spell(g.t)}. Fuses collected: ${g.fuses} of 3. Times chased ${g.chases ?? 0}. Scare that raised the pulse most: ${favLabel ?? 'none measured'}. ${learned.join(' ')}`);
-  if (text && g === run && state === 'report') $('note').textContent = text;
 }
 
 // ---------- loop ----------
