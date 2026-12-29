@@ -31,7 +31,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(new BiquadFilterNode(this.c, { type, frequency: freq, Q: q })).connect(g).connect(this.#out(at)); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
   }
-  heartbeat(fear) { const g = 0.22 + fear * 0.6; this.tone(68, 38, 0.16, g); this.tone(54, 32, 0.2, g * 0.75, { delay: 0.24 - fear * 0.07 }); }
+  heartbeat(fear) { const g = 0.36 + fear * 0.5; const second = 0.24 - fear * 0.07; for (const [d, k] of [[0, 1], [second, 0.7]]) { this.tone(68, 38, 0.18, g * k, { delay: d }); this.tone(150, 82, 0.09, g * k * 0.55, { type: 'triangle', delay: d }); this.hiss(210, 0.06, g * k * 0.5, { type: 'lowpass', delay: d }); } } // low thump, plus a higher knock small speakers can play
   step(loud, at) { this.hiss(170 + Math.random() * 60, 0.13, loud, { type: 'lowpass', at }); this.hiss(1900, 0.04, loud * 0.16, { at }); }
   beastStep(at, chase) { this.tone(72, 30, 0.24, chase ? 1.3 : 0.85, { at }); this.hiss(650, 0.12, 0.35, { at }); }
   click(at) { const n = 3 + ((Math.random() * 6) | 0); for (let i = 0; i < n; i++) this.hiss(1500 + Math.random() * 900, 0.03, 0.8, { q: 7, at, delay: i * (0.05 + Math.random() * 0.03) }); }

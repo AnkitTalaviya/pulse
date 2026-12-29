@@ -7,8 +7,8 @@ import { chooseModel } from './src/voice.js';
 import * as L from './src/logic.js';
 const dv = (...b) => new DataView(Uint8Array.from(b).buffer);
 test('parses 8-bit, 16-bit and no-contact heart rate packets', () => {
-  assert.deepEqual(L.parseHeartRate(dv(0, 72)), { bpm: 72, contact: true });
-  assert.deepEqual(L.parseHeartRate(dv(1, 0x2c, 1)), { bpm: 300, contact: true });
+  assert.deepEqual(L.parseHeartRate(dv(0, 72)), { bpm: 72, contact: true, beats: [] });
+  assert.deepEqual(L.parseHeartRate(dv(1, 0x2c, 1)), { bpm: 300, contact: true, beats: [] });
   assert.equal(L.parseHeartRate(dv(4, 80)).contact, false);
 });
 test('fear is personal and bounded; junk samples are rejected', () => {
@@ -86,3 +86,13 @@ test('a heart that dips counts as a reaction', () => {
   const h = new L.HeartModel(), d = new L.FearDirector(L.rng(5)); h.calibrate([80]); let e; for (let t = 0; t < 70; t++) { const x = d.update(t, h, t > 60 || !!e && t < e.t + 16 && false); e ??= x; h.push(e && t > e.t + 2 ? 66 : 80, t); } assert.ok(d.stats[e.kind].sum > 7); assert.ok(e.rise <= 0);
 });
 test('twists: none on the first run, never the same twice running', () => { assert.equal(chooseTwist(0, null), null); let last = null; for (let i = 0; i < 60; i++) { const t = chooseTwist(3, last); assert.ok(TWISTS[t] && t !== last); last = t; } });
+test('reads beat-to-beat times, with and without the energy field', () => {
+  assert.deepEqual(L.parseHeartRate(dv(16, 60, 0, 4, 0, 2)).beats, [1, 0.5]); assert.deepEqual(L.parseHeartRate(dv(24, 60, 9, 9, 0, 4)).beats, [1]); assert.deepEqual(L.parseHeartRate(dv(17, 60, 0, 0, 4)).beats, [1]);
+});
+test('beat clock matches the measured rate, follows changes at once, and uses exact times', () => {
+  const run = (c, s, bpm) => { const at = []; for (let i = 0; i < s * 144; i++) if (c.step(1 / 144, bpm)) at.push(i / 144); return at; };
+  for (const bpm of [50, 79, 120, 171]) assert.ok(Math.abs(run(new L.BeatClock(), 60, bpm).length - bpm) <= 1);
+  const c = new L.BeatClock(); run(c, 10, 60); const f = run(c, 5, 120); assert.ok(Math.abs(f[4] - f[3] - 0.5) < 0.02);
+  const e = new L.BeatClock(); e.add([0.9, 1.1, 0.8], 60); const a = run(e, 6, 60); assert.ok([0.9, 1.1, 0.8, 1].every((g, i) => Math.abs(a[i + 1] - a[i] - g) < 0.02), String(a));
+  const j = new L.BeatClock(); j.add([5, 0.01, 0.4, 1], 60); assert.deepEqual(j.queue, [1]); j.add([1, 1, 1, 1, 1], 60); assert.equal(j.queue.length, 3);
+});

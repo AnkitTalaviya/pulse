@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HeartModel, SimulatedHeart, FearDirector, makeLevel, distances, nextStep, hearingRadius, DIRS, SCARES, key, reveal, wayToUnexplored } from './logic.js';
+import { BeatClock, HeartModel, SimulatedHeart, FearDirector, makeLevel, distances, nextStep, hearingRadius, DIRS, SCARES, key, reveal, wayToUnexplored } from './logic.js';
 import { Mind } from './mind.js';
 import { HeartBand } from './heart.js';
 import { World, C, H, at } from './world.js';
@@ -21,7 +21,10 @@ const recall = () => { try { return JSON.parse(localStorage.getItem('pulse.mind'
 let mind = new Mind(recall()); const remember = () => { try { localStorage.setItem('pulse.mind', JSON.stringify(mind.mem)); } catch { /* memory lasts until the page closes */ } };
 const knows = () => { $('memory').hidden = !mind.mem.runs; $('memoryText').textContent = `It remembers you from ${mind.mem.runs} earlier run${mind.mem.runs === 1 ? '' : 's'}.`; };
 const sense = new Sense($('sense')); let lastTwist = null;
-const honest = $('honest'); try { honest.checked = localStorage.getItem('pulse.honest') === '1'; } catch { /* default */ } honest.onchange = () => { try { localStorage.setItem('pulse.honest', honest.checked ? '1' : '0'); } catch { /* this visit only */ } };
+const lies = $('lies'); try { lies.checked = localStorage.getItem('pulse.lies') === '1'; } catch { /* default: off */ } lies.onchange = () => { try { localStorage.setItem('pulse.lies', lies.checked ? '1' : '0'); } catch { /* this visit only */ } };
+const beatClock = new BeatClock(); band.addEventListener('beat', (e) => beatClock.add(e.detail.beats, e.detail.bpm));
+/** What the band says right now, not a smoothed value. */
+const measured = () => (useBand && band.live ? band.bpm : g ? g.heart.bpm : 70);
 const keys = new Set(); let state = 'title', g = null, useBand = false, resting = null, padBefore = [], calib = null, breakOffered = false;
 
 // ---------- picture ----------
@@ -85,7 +88,8 @@ function beginCalibration() { state = 'calib'; show('calib'); calib = { t: 0, ne
 function stepCalibration(dt) {
   const ok = !useBand || band.live; if (ok) calib.t += dt; calib.tick += dt;
   if (calib.tick > 1) { calib.tick = 0; const v = useBand ? band.bpm : 70 + rand(-1, 1); if (ok) { calib.values.push(v); $('big').textContent = Math.round(v); } }
-  $('calibNote').textContent = ok ? (useBand ? 'Breathe normally.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.';
+  $('calibNote').textContent = ok ? (useBand ? 'Breathe normally. The sound you hear is your own heart.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.';
+  if (ok && beatClock.step(dt, useBand ? band.bpm : 70)) { snd.heartbeat(0.25); $('big').style.setProperty('--beat', 1.06); setTimeout(() => $('big').style.setProperty('--beat', 1), 110); }
   calib.silent = ok ? 0 : calib.silent + dt; $('calibHelp').hidden = calib.silent < 12; $('calibInfo').textContent = useBand ? band.details : '';
   $('bar').firstElementChild.style.width = `${clamp(calib.t / calib.need) * 100}%`;
   if (calib.t >= calib.need && calib.values.length) { resting = calib.values; try { start(); } catch (e) { state = 'title'; show('title'); $('status').textContent = `The game could not start: ${e.message}`; console.error(e); } }
@@ -131,11 +135,11 @@ function stepHeart(dt) {
     const lost = useBand && !band.live; if (lost !== g.lost) { g.lost = lost; hint(lost ? 'Band signal lost. Trying to reconnect…' : 'Band reconnected.', 5); }
     g.hot = useBand && band.live && band.bpm > 170 ? g.hot + 1 : 0; if (g.hot > 5 && !breakOffered) { breakOffered = true; pause('Take a break', `Your heart rate is ${band.bpm}. Rest until it settles, and stop if you feel unwell.`); }
   }
-  const fear = g.heart.fear; g.phase += (g.heart.bpm / 60) * dt; g.beat = Math.max(0, g.beat - dt * 4.5);
-  if (g.phase >= 1) { g.phase %= 1; g.beat = 1; echoStep(); sense.pulse(g.pos, fear); if (g.decoy) snd.decoyBeat(g.decoy.at); if (fear > 0.12 || g.hidden) rumble(0.18 + fear * 0.65, fear * 0.2, 75); setTimeout(() => state === 'play' && fear > 0.12 && rumble(0.1 + fear * 0.4, 0, 55), 210); }
-  // The heartbeat you hear drifts ahead of the real one as dread builds. The number on screen is always the true one.
-  const lying = !honest.checked && !g.focus && g.fuses > 0 && g.pacing.phase === 'build' && g.pacing.tension > 0.5 && fear < 0.6; g.lie += ((lying ? 0.16 : 0) - g.lie) * Math.min(1, dt * 0.25); g.heardPhase += (g.heart.bpm / 60) * (1 + g.lie) * dt; if (g.lie < 0.01) g.heardPhase = g.beat === 1 ? 1 : Math.min(g.heardPhase, 0.99);
-  if (g.heardPhase >= 1) { g.heardPhase = 0; snd.heartbeat(g.quietBed > 0 || g.focus ? Math.min(1, fear + 0.4) : fear + g.lie); }
+  const fear = g.heart.fear; const beat = beatClock.step(dt, measured()); g.beat = Math.max(0, g.beat - dt * 4.5);
+  if (beat) { g.beat = 1; echoStep(); sense.pulse(g.pos, fear); if (g.decoy) snd.decoyBeat(g.decoy.at); if (fear > 0.12 || g.hidden) rumble(0.18 + fear * 0.65, fear * 0.2, 75); setTimeout(() => state === 'play' && fear > 0.12 && rumble(0.1 + fear * 0.4, 0, 55), 210); }
+  // The sound is the measured beat. Only if the player opts in does it drift ahead as dread builds.
+  const lying = lies.checked && !g.focus && g.fuses > 0 && g.pacing.phase === 'build' && g.pacing.tension > 0.5 && fear < 0.6; g.lie += ((lying ? 0.16 : 0) - g.lie) * Math.min(1, dt * 0.25); g.heardPhase += (measured() / 60) * (1 + g.lie) * dt;
+  if (g.lie < 0.01 ? beat : g.heardPhase >= 1) { g.heardPhase = 0; snd.heartbeat(g.quietBed > 0 || g.focus ? Math.min(1, fear + 0.4) : fear + g.lie); }
   if (lying && !g.toldLie) { g.toldLie = true; after(14, () => hint('The heartbeat you hear can lie. The number never does.', 6)); }
   if (fear > 0.6) g.frightAt = g.t; else if (g.frightAt !== null && fear < 0.3) { mind.settled(g.t - g.frightAt); g.frightAt = null; }
   if (fear > 0.65) g.peakT = g.t; else if (fear < 0.25 && g.t - g.peakT < 90 && g.peakT > 0) { g.peakT = -1; speak('calm'); }
@@ -308,7 +312,7 @@ function stepMap(dt) {
 }
 function stepHud() {
   $('map').hidden = !mapOn || g.over;
-  const fear = g.heart.fear; $('bpm').textContent = Math.round(g.heart.bpm); $('state').textContent = g.lost ? 'no signal' : (useBand ? '' : 'simulated, ') + (fear < 0.25 ? 'calm' : fear < 0.55 ? 'uneasy' : fear < 0.8 ? 'afraid' : 'it hears you'); $('heart').style.setProperty('--beat', 1 + g.beat * 0.7);
+  const fear = g.heart.fear; $('bpm').textContent = Math.round(measured()); $('state').textContent = g.lost ? 'no signal' : (useBand ? '' : 'simulated, ') + (fear < 0.25 ? 'calm' : fear < 0.55 ? 'uneasy' : fear < 0.8 ? 'afraid' : 'it hears you'); $('heart').style.setProperty('--beat', 1 + g.beat * 0.7);
   $('fuses').textContent = `Decoys ${g.decoys}   Fuses ${g.fuses} of 3`; const air = (g.t - (g.hideT ?? 0)) % 10, inn = air < 4; $('breathe').hidden = !g.hidden; if (g.hidden) { $('breathe').style.setProperty('--air', inn ? 0.4 + (air / 4) * 0.6 : 1 - ((air - 4) / 6) * 0.6); $('breathe').lastElementChild.textContent = inn ? 'breathe in' : 'breathe out'; }
 }
 
@@ -346,4 +350,4 @@ function frame(now) {
 }
 world.build(makeLevel(7)); renderPass.scene = world.scene;
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('test')) window.__pulse = { snd, sense, dropDecoy, wakeEcho, echoLit, startFeint, knock, get mind() { return mind; }, Mind, setMind: (m) => (mind = m), get g() { return g; }, get state() { return state; }, step, start, finish, world, voice, caught, scare, keys, useBand: (v) => (useBand = v), band };
+if (new URLSearchParams(location.search).has('test')) window.__pulse = { beatClock, snd, sense, dropDecoy, wakeEcho, echoLit, startFeint, knock, get mind() { return mind; }, Mind, setMind: (m) => (mind = m), get g() { return g; }, get state() { return state; }, step, start, finish, world, voice, caught, scare, keys, useBand: (v) => (useBand = v), band };

@@ -31,7 +31,7 @@ Find 3 fuses, return to the elevator and stay alive until it arrives. Controls a
 - **Focus** (hold R or L1) shuts your eyes and listens. Each heartbeat shows what is near, through walls, and further when you are calm. The Echo can move while you do it.
 - **The elevator** comes faster when you are calm.
 - **Twists** change the rules of every run after your first.
-- **The heartbeat you hear can lie.** The number on screen never does. Turn this off with **Honest heartbeat** on the title screen.
+- **The heartbeat you hear is yours.** Sound, controller, Focus and the Echo all follow your band's measured rate, and the exact time between beats if your band sends it. For extra dread, turn on **Lying heartbeat** on the title screen.
 
 > **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition, panic disorder or photosensitive epilepsy. Not a medical device.
 

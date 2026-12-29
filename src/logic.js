@@ -5,7 +5,16 @@ export function parseHeartRate(view) {
   const flags = view.getUint8(0);
   const bpm = flags & 1 ? view.getUint16(1, true) : view.getUint8(1);
   const contactSupported = !!(flags & 4);
-  return { bpm, contact: contactSupported ? !!(flags & 2) : true };
+  // Some monitors also send the exact time between beats, in 1/1024 s.
+  const beats = []; if (flags & 16) for (let i = 1 + (flags & 1 ? 2 : 1) + (flags & 8 ? 2 : 0); i + 1 < view.byteLength; i += 2) beats.push(view.getUint16(i, true) / 1024);
+  return { bpm, contact: contactSupported ? !!(flags & 2) : true, beats };
+}
+
+/** One clock for everything that beats. Uses measured beat-to-beat times when there are any, else the measured rate. */
+export class BeatClock {
+  constructor() { this.phase = 0; this.queue = []; this.gap = null; }
+  add(beats, bpm) { this.queue.push(...beats.filter((s) => s > 0.25 && s < 2.2 && Math.abs(s * bpm / 60 - 1) < 0.35)); if (this.queue.length > 3) this.queue.splice(0, this.queue.length - 3); } // never fall far behind
+  step(dt, bpm) { this.phase += dt / (this.gap ?? 60 / bpm); if (this.phase < 1) return false; this.phase %= 1; this.gap = this.queue.shift() ?? null; return true; }
 }
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));

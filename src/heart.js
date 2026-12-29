@@ -12,10 +12,10 @@ export class HeartBand extends EventTarget {
     super();
     this.#onDrop = () => { this.drops++; this.dispatchEvent(new Event('lost')); this.#recover(); };
     this.#onValue = (e) => {
-      const { bpm } = parseHeartRate(e.target.value); this.packets++;
+      const { bpm, beats } = parseHeartRate(e.target.value); this.packets++;
       if (bpm < 30 || bpm > 230) { this.problem = `unusable reading (${bpm})`; return; }
       this.bpm = bpm; this.lastAt = performance.now(); this.problem = '';
-      this.dispatchEvent(new CustomEvent('beat', { detail: bpm }));
+      this.dispatchEvent(new CustomEvent('beat', { detail: { bpm, beats } }));
     };
     // Still connected but silent: restart the stream.
     setInterval(() => { if (this.device && this.#subscribedAt && performance.now() - Math.max(this.lastAt, this.#subscribedAt) > 8000) this.#recover(); }, 2000);
