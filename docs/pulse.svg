@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="PULSE. It can hear your heart.">
+  <style>
+    .line{fill:none;stroke:#e5533d;stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+    .run{stroke-dasharray:260 1740;stroke-dashoffset:260;animation:run 3.4s linear infinite}
+    .word{transform-box:fill-box;transform-origin:center;animation:beat .85s ease-out infinite}
+    @keyframes run{to{stroke-dashoffset:-1740}}
+    @keyframes beat{0%,60%,100%{transform:scale(1)}12%{transform:scale(1.025)}26%{transform:scale(1.004)}36%{transform:scale(1.015)}}
+    @media (prefers-reduced-motion:reduce){.run,.word{animation:none}.run{stroke-dasharray:none}}
+  </style>
+  <rect width="1200" height="300" rx="10" fill="#070606"/>
+  <path class="line" opacity=".2" d="M0 212H190l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20H590l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20H990l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20h32"/>
+  <path class="line run" d="M0 212H190l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20H590l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20H990l14-14 14 14h20l10 12 18-96 20 128 14-44h30l18-20 20 20h32"/>
+  <g class="word"><text x="600" y="150" text-anchor="middle" font-family="Bahnschrift,'DIN Alternate','Segoe UI',Arial,sans-serif" font-weight="700" font-size="140" letter-spacing="6" fill="#e9e4d8" stroke="#070606" stroke-width="14" paint-order="stroke">PULSE</text></g>
+  <text x="600" y="282" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="25" fill="#a39c8f">It can hear your heart.</text>
+</svg>
