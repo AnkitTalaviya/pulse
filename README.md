@@ -1,8 +1,14 @@
 # PULSE
 
+![The creature, tall and eyeless with a hanging jaw, caught in a flashlight beam. The heart rate display reads 95.](docs/beast.jpg)
+
 A first-person horror game that hunts you by your real heartbeat.
 
 You are trapped in the dark with something blind. It listens for your heart, read live from a Bluetooth heart rate band. Panic and it finds you. Calm down, for real, and it walks past.
+
+![Watching the creature through the slats of a locker, with a breathing guide on the left and the map on the right.](docs/locker.jpg)
+
+*Hiding only works if your heart slows down.*
 
 ## Play
 
