@@ -83,6 +83,22 @@ Go back to a floor you have beaten and a random **twist** changes the rules. The
 
 **The heartbeat you hear is your own.** The sound, the controller and the Echo's steps all follow the rate your band measures. Want it worse? Turn on **Lying heartbeat** on the title screen.
 
+## Every run earns you something
+
+Three difficulties, so you can be scared at your own pace. Switch whenever you like: your floors, stars and medals stay.
+
+| | Lives | Decoys | |
+|---|---|---|---|
+| **Easy** | 5 | 3 | Slower monsters that are hard of hearing |
+| **Normal** | 3 | 2 | It hears you, but gives you room to recover |
+| **Nightmare** | 2 | 1 | Sharp ears, fast hands |
+
+- **Stars:** each floor has three. One for getting out, one for never being caught, one for keeping your heart calm.
+- **Medals:** 15 to earn, from taking your first fuse to clearing every floor on Nightmare.
+- **Stuck?** Lose a floor twice and you start it with an extra decoy. Being caught never costs you the fuses you have found, unless it was your last life.
+
+![The elevator screen after a floor: The Ward cleared, three gold stars, never caught.](docs/stars.jpg)
+
 ## Then you read your autopsy
 
 Every run ends with a graph of your heart, marked with the moments that got to you, and a list of what the creature learned.
@@ -155,6 +171,7 @@ You need [Node.js](https://nodejs.org). Clone this repository, then double-click
 | `src/world.js` | 3D level and lighting |
 | `src/creatures.js` | Models and movement of the Listener and the Echo |
 | `src/floors.js` | The four floors and their rules. Start here to add your own |
+| `src/progress.js` | Difficulty settings, stars and medals |
 | `src/pacing.js` | Build, peak and relax cycle, omens, run twists |
 | `src/sense.js` | The Focus ability |
 | `src/heartsound.js` | Synthesised lub-dub |

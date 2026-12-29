@@ -123,3 +123,18 @@ test('unlocked floors survive a reload and bad data', () => {
   assert.equal(new Mind({ v: 1, floor: 2 }).mem.floor, 2); assert.equal(new Mind({ v: 1, floor: 99 }).mem.floor, LAST); assert.equal(new Mind({ v: 1, floor: 'x' }).mem.floor, 0); assert.equal(new Mind({ v: 1, escapes: 3 }).mem.floor, 1); assert.equal(new Mind(null).mem.floor, 0);
   const m = new Mind(null); m.hid(); m.settled(5); m.climb(2); assert.equal(m.hidesNow, 1); assert.deepEqual(m.calmNow, [5]); assert.equal(m.heat.size, 0); assert.ok(m.cunning > new Mind(null).cunning);
 });
+
+import { Progress, MODES, MEDALS, starsFor } from './src/progress.js';
+test('difficulties get harder in every way that matters', () => { const m = Object.values(MODES); for (let i = 1; i < 3; i++) { assert.ok(m[i].lives < m[i - 1].lives); for (const k of ['ear', 'speed', 'stride']) assert.ok(m[i][k] > m[i - 1][k], k); } });
+test('stars, medals and best results are kept, never lost', () => {
+  const p = new Progress(null); assert.equal(p.mode, 'normal'); assert.equal(starsFor({ caught: 0, fear: 0.1 }).total, 3); assert.equal(starsFor({ caught: 2, fear: 0.9 }).total, 1);
+  let r = p.clear(0, { caught: 0, fear: 0.1, chases: 0 }); assert.deepEqual(r.won, ['ward', 'ghost', 'perfect']); r = p.clear(0, { caught: 1, fear: 0.9, chases: 2 }); assert.equal(r.total, 1); assert.equal(p.stars.normal[0], 3); assert.deepEqual(r.won, []);
+  for (const f of [1, 2]) p.clear(f, { caught: 1, fear: 0.9, chases: 1 }); r = p.clear(3, { caught: 1, fear: 0.9, chases: 1, whole: true }); assert.deepEqual(r.won, ['engine', 'climb', 'easy', 'normal']); assert.ok(!p.medals.includes('nightmare'));
+  const q = new Progress(JSON.parse(JSON.stringify(p.save()))); assert.deepEqual(q.save(), p.save());
+  const e = new Progress({ v: 1, mode: 'easy' }); for (let f = 0; f < 4; f++) e.clear(f, { caught: 1, fear: 0.9, chases: 1 }); assert.ok(e.medals.includes('easy') && !e.medals.includes('normal'));
+  for (const bad of [{ v: 1, mode: 'constructor', medals: ['x', 'toString', 'spark', 'spark'], stars: { easy: [9, -1, 'a'] }, fails: 'x' }, 5, {}]) { const b = new Progress(bad); assert.equal(b.mode, 'normal'); assert.ok(b.medals.length <= 1); assert.ok(Object.values(b.stars).flat().every((n) => n >= 0 && n <= 3)); }
+});
+test('losing always says something true and repeated defeats bring help', () => {
+  const p = new Progress(null); assert.equal(p.help(1), 0); assert.match(p.lose(1, 1), /1 of 3 fuses\. Your best yet/); assert.match(p.lose(1, 0), /best in The Flood is 1/); assert.equal(p.help(1), 1); assert.match(p.lose(1, 3), /all three/); for (let i = 0; i < 9; i++) p.lose(1, 0); assert.equal(p.help(1), 2); p.clear(1, { caught: 1, fear: 1, chases: 1 }); assert.equal(p.help(1), 0);
+  assert.match(p.goal(0), /Next medal/); for (const id of Object.keys(MEDALS)) p.award(id); assert.match(p.goal(0), /every medal/);
+});

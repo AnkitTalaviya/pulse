@@ -71,6 +71,7 @@ export class Sound {
   thud(at) { this.tone(88, 26, 0.5, 1.5, { at }); this.hiss(500, 0.3, 1, { at }); this.click(at); }
   decoyBeat(at) { if (!this.c) return; const out = this.#out(at), t = this.c.currentTime; this.#thump('lub', t, 1.5, 1.25, out); this.#thump('dub', t + 0.2, 1.1, 1.25, out); }
   glass(at) { for (let i = 0; i < 9; i++) this.tone(1800 + Math.random() * 3500, 1500, 0.12 + Math.random() * 0.2, 0.22, { type: 'triangle', at, delay: Math.random() * 0.12 }); this.hiss(5200, 0.25, 0.8, { at }); }
+  medal() { [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.9, 0.11, { type: 'triangle', delay: i * 0.11 })); }
   pickup() { this.tone(420, 840, 0.3, 0.16, { type: 'triangle' }); this.hiss(3000, 0.12, 0.16); }
   locker() { this.hiss(500, 0.25, 0.45); this.tone(190, 140, 0.45, 0.16, { type: 'triangle' }); }
   power() { this.tone(30, 118, 2.2, 0.4, { type: 'sawtooth' }); }
