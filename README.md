@@ -24,6 +24,31 @@ Find 3 fuses and return to the elevator. Controls are listed on the title screen
 
 > **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition or photosensitive epilepsy. Not a medical device.
 
+## Will my device work?
+
+PULSE needs a device that broadcasts heart rate over **standard Bluetooth**. Look for a setting called **HR broadcast** or **Share heart rate**. If your device works with apps like Zwift over Bluetooth, it should work here.
+
+Only the first row has been tested. The rest is what we expect, and it varies by model.
+
+| Device | Works? | Status |
+|---|---|---|
+| Xiaomi Smart Band 10 Pro | Yes, with HR broadcast on | **Tested** |
+| Other Xiaomi bands with HR broadcast | Should work | Untested |
+| Bluetooth chest straps and armbands (Polar, Wahoo, Coospo, Garmin HRM-Dual) | Should work, and react faster than a wrist band | Untested |
+| Amazfit, Huawei, Coros, Polar watches, Whoop | Many models, if they have a broadcast setting | Untested |
+| Garmin watches | Some. ANT+ only models will not work | Untested |
+| Fitbit, Pixel Watch | Only some newer models, such as the Charge 6 | Untested |
+| Apple Watch, Samsung Galaxy Watch | Not directly. Needs a third-party app that rebroadcasts heart rate | Untested |
+| Bands with no broadcast setting | No | |
+
+**Browser:** use Chrome or Edge on a computer with Bluetooth. Firefox, Safari and iPhones cannot connect to Bluetooth devices this way.
+
+**Band not showing up?** Turn on the broadcast, start a workout on the band and keep it running, then try **Show all Bluetooth devices** on the title screen. Pairing it in your system's Bluetooth settings is not needed.
+
+**No device?** Choose **Play with a simulated pulse**. It reacts to scares, running and hiding, but it is not your real heart.
+
+Tried another device? Please open an issue and say whether it worked.
+
 ## Details
 
 - **Band:** any monitor using the standard Bluetooth heart rate service. Turn on heart rate broadcast first. A simulated pulse is available without one.
