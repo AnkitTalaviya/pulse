@@ -4,6 +4,7 @@ const URL_ = 'http://localhost:11434', OPTIONS = { temperature: 1, num_ctx: 4096
 const SCENE = {
   arrive: 'The prey has just woken in your dark.', fuse: 'The prey picked up a fuse it needs to escape.', scare: 'You just frightened the prey and heard its heart jump.',
   calm: 'The prey has calmed down and you can barely hear it.', hiding: 'The prey is hiding inside a metal locker near you.', caught: 'You caught the prey and chose to let it go, once.',
+  echo: 'A second monster has woken. It takes one step with every beat of the prey\'s heart.', lured: 'The prey tricked you with a decoy heart in a jar.', door: 'The prey is standing still, waiting for a slow elevator.',
   lost: 'You were chasing the prey and lost its sound.', last: 'The prey has every fuse and is running for the elevator.',
 };
 const SYSTEM = `You are the blind creature in a horror game. You live in the dark under a facility and hunt by listening to heartbeats. You speak directly to the prey as "you". Patient, intimate, unsettling. Never gory, never crude, never about self-harm. No names, no emoji, no quotation marks, no stage directions. Reply with ONE line of at most 14 words. Only use facts you are given.`;

@@ -28,6 +28,15 @@ const LINES = {
   lost: [
     'You were right here.', 'Hold your breath. It will not help.', 'Every drum tires, little one.', 'Run, then. I will follow the echo.', 'You will get loud again. They always do.', [(c) => c.hides >= 2, 'Shall I start with the lockers?'], [(c) => c.runs > 1, 'You run the way you always run.'],
   ],
+  echo: [
+    'I am not alone down here. Neither are you.', 'That one has no patience. It has your rhythm.', 'It walks on your heartbeat. Go on, panic.', 'I hunt you. It simply arrives.', 'Every beat brings it closer. Count with me.', (c) => `${c.bpm} steps a minute. That is how fast it comes.`,
+  ],
+  lured: [
+    'That was not you.', 'Glass. You gave me glass.', 'A little heart in a jar. Cruel. I like it.', 'You learn. So do I.', 'It tasted of nothing.', 'Another false heart. How many have you got?',
+  ],
+  door: [
+    'I hear the cable. I hear you waiting.', 'Slow machine. Fast heart.', 'It is a long way down to you.', 'Stand still. Let me find the door too.', 'You were so close. Stay there.', [(c) => c.escapes > 0, 'You will not leave twice.'],
+  ],
   last: [
     'Leaving? I know your rhythm now.', 'The door is loud. So are you.', 'Three lights, and one of us between you and the door.', (c) => `${c.bpm}. So close. So loud.`, 'Go home. I will hear you from there.', [(c) => c.escapes > 0, 'Not this time.'],
   ],

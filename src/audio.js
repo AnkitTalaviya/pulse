@@ -39,6 +39,12 @@ export class Sound {
   bang(at) { this.tone(95, 28, 0.9, 1.1, { at }); for (const f of [311, 467, 733, 1190]) this.tone(f, f * 0.98, 1.2, 0.16, { type: 'triangle', at }); this.hiss(900, 0.35, 0.9, { at, q: 0.5 }); }
   stinger() { for (const f of [233, 247, 349, 370, 523, 554]) this.tone(f, f * 1.06, 1.5, 0.09, { type: 'sawtooth' }); this.tone(60, 25, 1.4, 0.8); this.hiss(2400, 0.7, 0.35, { q: 0.4 }); }
   roar(at) { for (const f of [61, 83, 117, 173]) this.tone(f * 1.8, f * 0.7, 1.7, 0.45, { type: 'sawtooth', at }); this.hiss(700, 1.6, 1, { at, q: 0.7, attack: 0.12 }); }
+  scream(k = 1) { for (const [f, d] of [[620, 0], [663, 0.02], [931, 0.05], [1287, 0.04]]) { this.tone(f, f * 1.9, 0.35, 0.13 * k, { type: 'sawtooth', delay: d }); this.tone(f * 1.9, f * 0.6, 1.1, 0.13 * k, { type: 'sawtooth', delay: d + 0.33 }); } this.hiss(3100, 1.3, 0.7 * k, { q: 1.6, attack: 0.05 }); }
+  crack(at) { for (let i = 0; i < 4; i++) this.hiss(700 + Math.random() * 1900, 0.035, 1.1, { q: 5, at, delay: i * 0.022 + Math.random() * 0.012 }); this.tone(140, 60, 0.09, 0.5, { at }); }
+  drip(at) { this.tone(900 + Math.random() * 500, 380, 0.07, 0.35, { at }); this.hiss(420, 0.16, 0.25, { at, q: 2 }); }
+  thud(at) { this.tone(88, 26, 0.5, 1.5, { at }); this.hiss(500, 0.3, 1, { at }); this.click(at); }
+  decoyBeat(at) { this.tone(82, 46, 0.16, 1.3, { at }); this.tone(66, 40, 0.2, 1, { at, delay: 0.2 }); }
+  glass(at) { for (let i = 0; i < 9; i++) this.tone(1800 + Math.random() * 3500, 1500, 0.12 + Math.random() * 0.2, 0.22, { type: 'triangle', at, delay: Math.random() * 0.12 }); this.hiss(5200, 0.25, 0.8, { at }); }
   pickup() { this.tone(420, 840, 0.3, 0.16, { type: 'triangle' }); this.hiss(3000, 0.12, 0.16); }
   locker() { this.hiss(500, 0.25, 0.45); this.tone(190, 140, 0.45, 0.16, { type: 'triangle' }); }
   power() { this.tone(30, 118, 2.2, 0.4, { type: 'sawtooth' }); }

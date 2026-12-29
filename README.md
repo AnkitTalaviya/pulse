@@ -1,14 +1,18 @@
 # PULSE
 
-![The creature, tall and eyeless with a hanging jaw, caught in a flashlight beam. The heart rate display reads 95.](docs/beast.jpg)
+![The Listener galloping down a corridor on all fours, eyeless, with a huge torn mouth.](docs/beast.jpg)
 
 A first-person horror game that hunts you by your real heartbeat.
 
-You are trapped in the dark with something blind. It listens for your heart, read live from a Bluetooth heart rate band. Panic and it finds you. Calm down, for real, and it walks past.
+You are trapped in the dark with two monsters. One is blind and listens for your heart, read live from a Bluetooth heart rate band. The other takes one step every time that heart beats. Panic and they find you. Calm down, for real, and you might get out.
 
 ![Watching the creature through the slats of a locker, with a breathing guide on the left and the map on the right.](docs/locker.jpg)
 
 *Hiding only works if your heart slows down.*
+
+![The Echo, a blindfolded figure with its ribcage pulled open around a glowing heart.](docs/echo.jpg)
+
+*The Echo. Its heart is in step with yours.*
 
 ## Play
 
@@ -20,7 +24,11 @@ Turn on heart rate broadcast on your band, then choose **Connect heart rate band
 
 You need [Node.js](https://nodejs.org). Download or clone this repository, then double-click `Play PULSE.bat` on Windows, or run `node server.mjs` and open http://localhost:8666 in Chrome.
 
-Find 3 fuses and return to the elevator. Controls are listed on the title screen.
+Find 3 fuses, return to the elevator and stay alive until it arrives. Controls are listed on the title screen.
+
+- **The Listener** is blind and hears your heart. Calm down, hide, or drop a **decoy heart** to lure it away. Later it hunts from the ceiling.
+- **The Echo** wakes after the first fuse. It takes one step with every beat of your heart, and only your flashlight holds it still.
+- **The elevator** comes faster when you are calm.
 
 > **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition or photosensitive epilepsy. Not a medical device.
 
@@ -62,7 +70,8 @@ Tried another device? Please open an issue and say whether it worked.
 | `src/logic.js` | Fear model, level generator, hearing, scare director (difficulty lives in `hearingRadius`) |
 | `src/mind.js` | Creature memory, habits, tactics, adaptive cunning (`cunning`) |
 | `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares |
-| `src/world.js` | 3D level and creature model |
+| `src/world.js` | 3D level and lighting |
+| `src/creatures.js` | Models and movement of the Listener and the Echo |
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
 | `src/lines.js` | Everything the creature says without AI. Add your own lines here |
 | `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |

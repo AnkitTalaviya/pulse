@@ -59,7 +59,7 @@ test('map only reveals what is in view; hints always lead to somewhere new', () 
   for (let s = 0; s < 40; s++) { const l = L.makeLevel(s), seen = new Set(); let c = l.start, n = 0; L.reveal(l, c, seen); assert.ok(seen.size < 14); assert.ok([...seen].every((k) => { const [x, z] = k.split(',').map(Number); return l.grid[z][x] === 0; }));
     for (let w; (w = L.wayToUnexplored(l, c, seen)); ) { assert.equal(Math.abs(w.x - c.x) + Math.abs(w.z - c.z), 1); c = w; L.reveal(l, c, seen); assert.ok(n++ < 2000); } assert.equal(seen.size, l.cells.length); }
 });
-const KINDS = ['arrive', 'fuse', 'scare', 'calm', 'hiding', 'caught', 'lost', 'last'];
+const KINDS = ['arrive', 'fuse', 'scare', 'calm', 'hiding', 'caught', 'lost', 'last', 'echo', 'lured', 'door'];
 test('built-in writer: every scene and situation gives a short, complete, unrepeated line', () => {
   const R = L.rng(8); for (let i = 0; i < 400; i++) { const w = new Writer(R), runs = (R() * 5) | 0, c = { bpm: 60 + ((R() * 80) | 0), rest: 70, fuses: (R() * 4) | 0, hides: (R() * 5) | 0, runs, escapes: (R() * (runs + 1)) | 0, deaths: (R() * (runs + 1)) | 0, scare: [null, ...Object.keys(L.SCARES)][(R() * 6) | 0] };
     for (const k of KINDS) { const said = Array.from({ length: 5 }, () => w.line(k, c)); assert.equal(new Set(said).size, 5, k); for (const x of said) { assert.ok(x.split(' ').length <= 16, x); assert.doesNotMatch(x, /undefined|NaN|null|\[|=>/); } } }
