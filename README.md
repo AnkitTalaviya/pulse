@@ -24,6 +24,10 @@ It also **learns**. It remembers where you hide, how you run and which scares ma
 
 ![The Listener galloping down a corridor on all fours, eyeless, with a huge torn mouth.](docs/beast.jpg)
 
+After your first fuse on a floor, it also hunts from the **ceiling**. If you hear dripping, look up.
+
+![The Listener hanging upside down from the ceiling, its mouth open.](docs/ceiling.jpg)
+
 > *"A locker. Again."*
 
 ### The Echo
@@ -36,35 +40,46 @@ It is waiting on the second floor. It takes **one step every time your heart bea
 
 ## Four floors, and only one way out
 
-| | |
-|---|---|
-| **−4 The Ward** | Tiles, lockers and one monster. Learn to be quiet here. |
-| **−3 The Flood** | Water carries every step you take. It carries theirs too, so watch for ripples that are not yours. |
-| **−2 The Nest** | The walls are alive. Some open for a calm heart, and close on a frightened one. |
-| **−1 The Engine** | The lights run on your heartbeat. Fear lets you see. Fear lets it hear. |
+The layout is different every time. If they catch you for good, you start again on the floor you reached.
+
+### −4 The Ward
+
+Tiles, lockers and one monster. Learn to be quiet here.
+
+![A dark tiled hospital corridor with a glowing orange fuse on a stand.](docs/ward.jpg)
+
+### −3 The Flood
+
+Water carries every step you take. It carries theirs too, so watch for ripples that are not yours.
 
 ![The Echo standing in a flooded brick corridor, its glowing heart reflected in the water.](docs/flood.jpg)
 
+### −2 The Nest
+
+The walls are alive, and they pulse with your heart.
+
+![A corridor of living flesh, covered in glowing red veins.](docs/nest.jpg)
+
+Some of them are doors. This one opens when your pulse slows down, and closes when you are frightened.
+
 ![A doorway in the Nest, sealed by wet red tendrils.](docs/gate.jpg)
 
-*This is a door. It opens when your pulse slows down.*
+### −1 The Engine
+
+The lights run on your heartbeat. Fear lets you see. Fear lets it hear.
 
 ![The Echo waiting in the Engine, a riveted steel corridor lit in red.](docs/engine.jpg)
 
-If they catch you for good, you start again on the floor you reached. The layout is different every time.
+Go back to a floor you have beaten and a random **twist** changes the rules. The power fails. The lockers rust shut. You get no second chance.
 
 ## How to stay alive
 
-| | |
-|---|---|
-| **Breathe** | Hide in a locker and follow the breathing guide. Hiding only works if your heart slows down. |
-| **Focus** | Hold R or L1 to shut your eyes. Every heartbeat shows what is near, even through walls. Your flashlight is off while you do it, so the Echo can move. |
-| **Lie** | Drop a decoy: a beating heart in a jar. The Listener goes to it instead of you. |
-| **Wait** | The elevator comes faster when you are calm. Those are long seconds. |
-
-![Watching the creature through the slats of a locker, with a breathing guide on the left and the map on the right.](docs/locker.jpg)
-
-Go back to a floor you have beaten and a random **twist** changes the rules. The power fails. The lockers rust shut. You get no second chance.
+<table>
+<tr><td width="50%" valign="top"><img src="docs/locker.jpg" alt="Watching the creature through the slats of a locker, with a breathing guide on the left."><br><b>Breathe.</b> Hide in a locker and follow the breathing guide. Hiding only works if your heart slows down.</td>
+<td width="50%" valign="top"><img src="docs/focus.jpg" alt="Darkness, with glowing rings spreading out and markers for the Listener, a fuse and the elevator."><br><b>Focus.</b> Hold R or L1 to shut your eyes. Every heartbeat shows what is near, even through walls. Your flashlight is off while you do it, so the Echo can move.</td></tr>
+<tr><td width="50%" valign="top"><img src="docs/decoy.jpg" alt="A heart in a glass jar glowing green on the corridor floor."><br><b>Lie.</b> Press Q or □ to drop a decoy: a beating heart in a jar. The Listener goes to it instead of you.</td>
+<td width="50%" valign="top"><img src="docs/elevator.jpg" alt="Closed elevator doors under a green lamp, with the elevator on its way."><br><b>Wait.</b> The elevator comes faster when you are calm. Those are long seconds.</td></tr>
+</table>
 
 **The heartbeat you hear is your own.** The sound, the controller and the Echo's steps all follow the rate your band measures. Want it worse? Turn on **Lying heartbeat** on the title screen.
 
