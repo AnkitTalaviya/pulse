@@ -73,7 +73,7 @@ export function rng(seed) {
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 /** Looping maze with rooms. grid[z][x]: 1 = wall, 0 = floor. */
-export function makeLevel(seed, size = 19) {
+export function makeLevel(seed, size = 19, { rooms = 5, gates = 0 } = {}) {
   const R = rng(seed);
   const grid = Array.from({ length: size }, () => Array(size).fill(1));
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (R() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -93,7 +93,7 @@ export function makeLevel(seed, size = 19) {
     const d = shuffle([...DIRS]).find(([dx, dz]) => inside(x + dx, z + dz) && grid[z + dz][x + dx] === 1);
     if (d) grid[z + d[1]][x + d[0]] = 0;
   }
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < rooms; i++) {
     const x0 = 3 + 2 * ((R() * ((size - 7) / 2)) | 0), z0 = 3 + 2 * ((R() * ((size - 7) / 2)) | 0);
     for (let z = z0; z < z0 + 3; z++) for (let x = x0; x < x0 + 3; x++) if (inside(x, z)) grid[z][x] = 0;
   }
@@ -119,6 +119,11 @@ export function makeLevel(seed, size = 19) {
     if (wall) level.lockers.push({ x: c.x, z: c.z, dx: wall[0], dz: wall[1] });
   }
   for (const c of shuffle([...cells])) if (!level.lamps.some((l) => Math.abs(l.x - c.x) + Math.abs(l.z - c.z) < 4)) level.lamps.push({ x: c.x, z: c.z, dead: R() < 0.35 });
+  // Living walls: always shortcuts, never the only way, so a frightened player can still reach everything.
+  level.gates = []; const wall = [];
+  if (gates) for (let z = 1; z < size - 1; z++) for (let x = 1; x < size - 1; x++) if (grid[z][x]) for (const [dx, dz] of [[1, 0], [0, 1]])
+    if (!grid[z + dz][x + dx] && !grid[z - dz][x - dx] && grid[z + dx][x + dz] && grid[z - dx][x - dz] && !level.lockers.some((l) => l.x + l.dx === x && l.z + l.dz === z)) wall.push({ x, z, dx, dz });
+  for (const w of shuffle(wall)) if (level.gates.length < gates && !level.gates.some((q) => Math.abs(q.x - w.x) + Math.abs(q.z - w.z) < 4) && distances(level, { x: w.x - w.dx, z: w.z - w.dz })[w.z + w.dz][w.x + w.dx] >= 6) level.gates.push(w);
   return level;
 }
 
@@ -139,9 +144,9 @@ export function nextStep(level, from, to) {
 }
 
 /** How far away, in cells of walking distance, the creature can hear the player. */
-export function hearingRadius({ fear, move, hidden }) {
+export function hearingRadius({ fear, move, hidden, wet }) {
   if (hidden) return Math.max(0, fear - 0.25) * 3.8; // a calm heart in a locker is silent
-  return Math.max(1.2 + fear * 6.5, { still: 0, crouch: 1.1, walk: 2.3, sprint: 6 }[move]);
+  return Math.max(1.2 + fear * 6.5, { still: 0, crouch: 1.1, walk: 2.3, sprint: 6, ...wet }[move]);
 }
 
 export const SCARES = { whisper: 'Whispers', darkness: 'Darkness', footsteps: 'Footsteps behind you', silence: 'Silence, then noise', figure: 'The figure' };

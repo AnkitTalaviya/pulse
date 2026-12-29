@@ -1,17 +1,20 @@
 // What the creature knows, remembers and plans. No DOM, so `npm test` can cover it.
 import { DIRS, SCARES, distances } from './logic.js';
+import { LAST } from './floors.js';
 
 export const TACTICS = { roam: 'wandering your usual routes', stalk: 'following you in silence', ambush: 'waiting near what you need', cutoff: 'getting ahead of you' };
-const blank = () => ({ v: 1, runs: 0, escapes: 0, deaths: 0, hides: 0, calm: [], tactics: {}, scares: {} });
+const blank = () => ({ v: 1, runs: 0, escapes: 0, deaths: 0, hides: 0, floor: 0, cleared: 0, calm: [], tactics: {}, scares: {} });
 const tidy = (o, keys) => Object.fromEntries(keys.filter((k) => Number.isFinite(o?.[k]?.n) && Number.isFinite(o[k].sum)).map((k) => [k, { n: o[k].n, sum: o[k].sum }]));
 
 export class Mind {
   constructor(saved, rand = Math.random) {
     this.rand = rand; this.mem = blank();
-    if (saved?.v === 1) { for (const k of ['runs', 'escapes', 'deaths', 'hides']) if (Number.isFinite(saved[k])) this.mem[k] = saved[k]; if (Array.isArray(saved.calm)) this.mem.calm = saved.calm.filter((x) => x > 0 && x < 600).slice(-20); this.mem.tactics = tidy(saved.tactics, Object.keys(TACTICS)); this.mem.scares = tidy(saved.scares, Object.keys(SCARES)); }
+    if (saved?.v === 1) { for (const k of ['runs', 'escapes', 'deaths', 'hides', 'cleared']) if (Number.isFinite(saved[k])) this.mem[k] = saved[k]; this.mem.floor = Math.min(LAST, Math.max(0, Number.isInteger(saved.floor) ? saved.floor : this.mem.escapes ? 1 : 0)); if (Array.isArray(saved.calm)) this.mem.calm = saved.calm.filter((x) => x > 0 && x < 600).slice(-20); this.mem.tactics = tidy(saved.tactics, Object.keys(TACTICS)); this.mem.scares = tidy(saved.scares, Object.keys(SCARES)); }
     this.begin();
   }
-  begin() { this.phase = 'build'; this.calmNow = []; this.heat = new Map(); this.hidesNow = 0; this.panic = 0; this.ease = 0; this.reliefUntil = -1; this.cell = null; this.heading = null; this.used = {}; }
+  /** A new floor of the same climb: forget the place, keep the player. */
+  climb(depth) { const { calmNow, hidesNow, used } = this; this.begin(); Object.assign(this, { calmNow, hidesNow, used, depth }); }
+  begin() { this.depth = 0; this.phase = 'build'; this.calmNow = []; this.heat = new Map(); this.hidesNow = 0; this.panic = 0; this.ease = 0; this.reliefUntil = -1; this.cell = null; this.heading = null; this.used = {}; }
   /** Call regularly with where the player is and how they feel. */
   observe(cell, fear, t, dt, chased) {
     if (!this.cell || cell.x !== this.cell.x || cell.z !== this.cell.z) {
@@ -29,7 +32,7 @@ export class Mind {
   /** How strongly it suspects lockers, 0..0.85. */
   lockerHunch() { return Math.min(0.85, this.hidesNow * 0.16 + (this.mem.runs ? Math.min(0.3, (this.mem.hides / this.mem.runs) * 0.06) : 0)); }
   /** How often it uses its cleverer tactics. Grows as you escape, shrinks as you die. */
-  get cunning() { return Math.min(1, Math.max(0.12, 0.3 + this.mem.escapes * 0.14 - this.mem.deaths * 0.05)); }
+  get cunning() { return Math.min(1, Math.max(0.12, 0.3 + this.mem.escapes * 0.14 - this.mem.deaths * 0.05 + this.depth * 0.07)); }
   mercy(t, s = 30) { this.reliefUntil = Math.max(this.reliefUntil, t + s); }
   score(k) { const s = this.mem.tactics[k]; return s?.n ? s.sum / s.n : null; }
   choose(t) {

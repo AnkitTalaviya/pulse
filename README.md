@@ -8,7 +8,7 @@
 
 > **Warning:** loud jump scares and flickering lights. Do not play if you have a heart condition, panic disorder or photosensitive epilepsy. Not a medical device.
 
-You wake up in the dark with a flashlight and a dead elevator. Find **three fuses**. Get back. Get out.
+You wake up in the dark, four floors down, with a flashlight and a dead elevator. Find **three fuses**. Get back. Go up. Do it again somewhere worse.
 
 You are not alone, and you are not quiet. Put on a Bluetooth heart rate band and the game reads your pulse live. **When you panic, they find you.** You cannot fake being calm. You have to *be* calm.
 
@@ -28,11 +28,30 @@ It also **learns**. It remembers where you hide, how you run and which scares ma
 
 ### The Echo
 
-It wakes when you take the first fuse. It takes **one step every time your heart beats**. Only your flashlight holds it still.
+It is waiting on the second floor. It takes **one step every time your heart beats**. Only your flashlight holds it still.
 
 ![The Echo, a blindfolded figure with its ribcage pulled open around a glowing heart.](docs/echo.jpg)
 
 > *"I hunt you. It simply arrives."*
+
+## Four floors, and only one way out
+
+| | |
+|---|---|
+| **−4 The Ward** | Tiles, lockers and one monster. Learn to be quiet here. |
+| **−3 The Flood** | Water carries every step you take. It carries theirs too, so watch for ripples that are not yours. |
+| **−2 The Nest** | The walls are alive. Some open for a calm heart, and close on a frightened one. |
+| **−1 The Engine** | The lights run on your heartbeat. Fear lets you see. Fear lets it hear. |
+
+![The Echo standing in a flooded brick corridor, its glowing heart reflected in the water.](docs/flood.jpg)
+
+![A doorway in the Nest, sealed by wet red tendrils.](docs/gate.jpg)
+
+*This is a door. It opens when your pulse slows down.*
+
+![The Echo waiting in the Engine, a riveted steel corridor lit in red.](docs/engine.jpg)
+
+If they catch you for good, you start again on the floor you reached. The layout is different every time.
 
 ## How to stay alive
 
@@ -45,7 +64,7 @@ It wakes when you take the first fuse. It takes **one step every time your heart
 
 ![Watching the creature through the slats of a locker, with a breathing guide on the left and the map on the right.](docs/locker.jpg)
 
-After your first run, a random **twist** changes the rules. The power fails. The lockers rust shut. You get no second chance.
+Go back to a floor you have beaten and a random **twist** changes the rules. The power fails. The lockers rust shut. You get no second chance.
 
 **The heartbeat you hear is your own.** The sound, the controller and the Echo's steps all follow the rate your band measures. Want it worse? Turn on **Lying heartbeat** on the title screen.
 
@@ -120,6 +139,7 @@ You need [Node.js](https://nodejs.org). Clone this repository, then double-click
 | `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares |
 | `src/world.js` | 3D level and lighting |
 | `src/creatures.js` | Models and movement of the Listener and the Echo |
+| `src/floors.js` | The four floors and their rules. Start here to add your own |
 | `src/pacing.js` | Build, peak and relax cycle, omens, run twists |
 | `src/sense.js` | The Focus ability |
 | `src/heartsound.js` | Synthesised lub-dub |
@@ -129,7 +149,7 @@ You need [Node.js](https://nodejs.org). Clone this repository, then double-click
 
 </details>
 
-Want to help? Report whether your device works, or write the creature a new line in `src/lines.js`.
+Want to help? Report whether your device works, write the creature a new line in `src/lines.js`, or design a floor in `src/floors.js`.
 
 ## License
 

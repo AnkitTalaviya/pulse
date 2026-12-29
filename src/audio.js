@@ -65,6 +65,8 @@ export class Sound {
       default: this.tone(68, 44, 2.1, v, { at }); this.hiss(330, 1.8, v * 0.6, { at, q: 1.5, attack: 0.7 }); // a long breath
     }
   }
+  splash(loud, at) { this.hiss(520 + Math.random() * 200, 0.28, loud, { at, q: 0.8, attack: 0.02 }); this.hiss(1700 + Math.random() * 900, 0.2, loud * 0.45, { at, q: 1.2, delay: 0.04, attack: 0.02 }); for (let i = 0; i < 3; i++) this.tone(500 + Math.random() * 700, 900 + Math.random() * 500, 0.05, loud * 0.14, { at, delay: 0.1 + Math.random() * 0.2 }); }
+  flesh(at, opening) { this.hiss(opening ? 330 : 240, 0.7, 0.9, { at, q: 2.5, attack: 0.15 }); this.tone(opening ? 60 : 95, opening ? 95 : 48, 0.6, 0.6, { at }); for (let i = 0; i < 5; i++) this.hiss(900 + Math.random() * 900, 0.05, 0.4, { at, q: 5, delay: 0.1 + Math.random() * 0.5 }); }
   drip(at) { this.tone(900 + Math.random() * 500, 380, 0.07, 0.35, { at }); this.hiss(420, 0.16, 0.25, { at, q: 2 }); }
   thud(at) { this.tone(88, 26, 0.5, 1.5, { at }); this.hiss(500, 0.3, 1, { at }); this.click(at); }
   decoyBeat(at) { if (!this.c) return; const out = this.#out(at), t = this.c.currentTime; this.#thump('lub', t, 1.5, 1.25, out); this.#thump('dub', t + 0.2, 1.1, 1.25, out); }

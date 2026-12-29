@@ -2,7 +2,7 @@
 import { Writer } from './lines.js';
 const URL_ = 'http://localhost:11434', OPTIONS = { temperature: 1, num_ctx: 4096 };
 const SCENE = {
-  arrive: 'The prey has just woken in your dark.', fuse: 'The prey picked up a fuse it needs to escape.', scare: 'You just frightened the prey and heard its heart jump.',
+  arrive: 'The prey has just woken in your dark.', fuse: 'The prey picked up a fuse it needs to escape.', flood: 'The prey climbed to a flooded floor, where water carries every step.', nest: 'The prey climbed to a floor with living flesh walls that open only for a calm heart.', engine: 'The prey reached the machine floor, where the lights are powered by its own heartbeat.', scare: 'You just frightened the prey and heard its heart jump.',
   calm: 'The prey has calmed down and you can barely hear it.', hiding: 'The prey is hiding inside a metal locker near you.', caught: 'You caught the prey and chose to let it go, once.',
   echo: 'A second monster has woken. It takes one step with every beat of the prey\'s heart.', lured: 'The prey tricked you with a decoy heart in a jar.', door: 'The prey is standing still, waiting for a slow elevator.',
   lost: 'You were chasing the prey and lost its sound.', last: 'The prey has every fuse and is running for the elevator.',

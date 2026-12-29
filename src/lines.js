@@ -6,6 +6,15 @@ const LINES = {
     'Something new is beating in my dark.', (c) => `${c.bpm}. I can count you from here.`, 'Walk softly. I am not listening to your feet.', 'You brought a drum into my house.', 'Come in. I have been so bored of silence.',
     [(c) => c.runs > 0, 'I know this rhythm. You came back.'], [(c) => c.runs > 2, (c) => `${s(c.runs, 'visit')}. You must like it here.`], [(c) => c.escapes > 0, 'You left me once. I practised.'], [(c) => c.deaths > 0 && !c.escapes, 'Back again. It ended badly for you last time.'], [(c) => c.bpm < c.rest + 4, 'So calm. That will not last.'],
   ],
+  flood: [
+    'You wade like something wounded.', 'The water tells me where you put your feet.', 'Stand still. Let the ripples come back to me.', 'It is cold. I hear it in your chest.', 'I have been under here a long time.', (c) => `${c.bpm}. Even the water shakes.`,
+  ],
+  nest: [
+    'These walls had names once.', 'It likes you. It is warm when you are calm.', 'Do not run in here. It closes when it is frightened. So do you.', 'Everything in here has a pulse. Yours is the one I want.', 'Lean on the wall. Go on. It leans back.',
+  ],
+  engine: [
+    'You are keeping the lights on. Thank you.', 'This place needed a heart. You brought one.', 'Calm, and you are blind like me.', 'Light for you. Noise for me.', (c) => `${c.bpm} flickers a minute. So bright. So loud.`, 'One more door above you. I know how this ends.',
+  ],
   fuse: [
     'Take it. Your hands are shaking.', (c) => `You touched it, and your heart said ${c.bpm}.`, 'I heard the metal. I heard you hope.', 'Hope makes such a loud sound.', 'Carry it carefully. I am coming to see.',
     [(c) => c.fuses === 1, 'One. You think this is going well.'], [(c) => c.fuses === 1, 'One small light. It will not save you.'], [(c) => c.fuses === 2, 'Two. Now you have something to lose.'], [(c) => c.fuses === 2, 'One more, and I stop being patient.'], [(c) => c.bpm < c.rest + 6, 'You barely flinched. I dislike that.'],
@@ -56,7 +65,7 @@ export class Writer {
     const rise = Math.round(r.peak - r.rest), pick = (...a) => a[(this.rand() * a.length) | 0], min = Math.floor(r.seconds / 60), time = min ? s(min, 'minute') : s(Math.floor(r.seconds), 'second');
     const first = { escaped: pick(`Subject walked out after ${time}, mostly intact.`, `Subject survived ${time} and will claim it was easy.`), dead: pick(`Subject lasted ${time}. Cause of failure: own heartbeat.`, `Subject was located by sound after ${time}.`), quit: pick(`Subject left after ${time}. The creature is telling everyone.`, `Subject resigned after ${time}, citing personal reasons.`) }[r.how];
     const second = rise >= 30 ? `The pulse climbed ${rise} above resting, which could be heard from the next building.` : rise >= 12 ? `The pulse rose ${rise} above resting, despite any claims of bravery.` : `The pulse rose only ${Math.max(0, rise)} above resting. Either brave or not paying attention.`;
-    const third = r.scare ? `Chief weakness: ${r.scare.toLowerCase()}.` : r.hides > 2 ? `Hid in lockers ${s(r.hides, 'time')}. The lockers have asked for privacy.` : r.chases ? `Chased ${s(r.chases, 'time')}, enjoyed none of them.` : r.how === 'escaped' ? 'Never chased once. The creature is taking it personally.' : `Fuses recovered: ${r.fuses} of 3.`;
+    const third = r.scare ? `Chief weakness: ${r.scare.toLowerCase()}.` : r.hides > 2 ? `Hid in lockers ${s(r.hides, 'time')}. The lockers have asked for privacy.` : r.chases ? `Chased ${s(r.chases, 'time')}, enjoyed none of them.` : r.how === 'escaped' ? 'Never chased once. The creature is taking it personally.' : `Fuses recovered: ${r.fuses}.`;
     return `${first} ${second} ${third}`;
   }
 }

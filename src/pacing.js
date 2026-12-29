@@ -24,4 +24,4 @@ export const TWISTS = {
   rust: { name: 'Rusted shut', text: 'Each locker opens only once. The elevator is halfway here.' },
   frail: { name: 'No second chance', text: 'Caught once and it is over. But the Echo sleeps, and you carry three decoys.' },
 };
-export function chooseTwist(runs, last, rand = Math.random) { if (!runs) return null; const k = Object.keys(TWISTS).filter((x) => x !== last); return k[(rand() * k.length) | 0]; }
+export function chooseTwist(runs, last, rand = Math.random, skip = []) { if (!runs) return null; const k = Object.keys(TWISTS).filter((x) => x !== last && !skip.includes(x)); return k[(rand() * k.length) | 0]; }

@@ -102,3 +102,24 @@ test('heart sound: lub is deeper and longer than dub, clean start and end, full 
   for (const k of ['lub', 'dub']) { const a = renderThump(k, R, L.rng(3)); assert.ok(a.every((x) => Math.abs(x) <= 0.951)); assert.ok(Math.abs(a[0]) < 0.05 && Math.abs(a.at(-1)) < 0.001); }
   for (let b = 40; b <= 200; b += 10) assert.ok(lubDubGap(b) < (60 / b) * 0.6); assert.ok(lubDubGap(60) > lubDubGap(140));
 });
+
+import { FLOORS, LAST, gateWants, joinParts } from './src/floors.js';
+import { TWISTS as ALL_TWISTS, chooseTwist as pickTwist } from './src/pacing.js';
+test('every floor is playable: all reachable without living walls, which are real shortcuts', () => {
+  for (const F of FLOORS) { let gates = 0; for (let seed = 0; seed < 60; seed++) {
+    const l = L.makeLevel(seed, F.size, F), d = L.distances(l, l.start); assert.ok(l.cells.every((c) => Number.isFinite(d[c.z][c.x]))); assert.equal(new Set(l.fuses.map(L.key)).size, 3); assert.ok(l.lockers.length >= 6, F.key + ' lockers ' + l.lockers.length); gates += l.gates.length;
+    for (const q of l.gates) { assert.equal(l.grid[q.z][q.x], 1); const a = { x: q.x - q.dx, z: q.z - q.dz }, b = { x: q.x + q.dx, z: q.z + q.dz }; assert.equal(l.grid[a.z][a.x] + l.grid[b.z][b.x], 0); assert.ok(L.distances(l, a)[b.z][b.x] >= 6); assert.ok(!l.lockers.some((k) => k.x + k.dx === q.x && k.z + k.dz === q.z)); }
+  } if (F.gates) assert.ok(gates / 60 >= 4, 'gates ' + gates / 60); else assert.equal(gates, 0); }
+});
+test('living walls open for calm, close on fear, never on someone inside', () => {
+  const w = (o) => gateWants({ open: false, near: true, far: false, fear: 0, occupied: false, ...o }); assert.ok(w({})); assert.ok(!w({ fear: 0.4 })); assert.ok(!w({ near: false })); assert.ok(w({ open: true, fear: 0.4 })); assert.ok(!w({ open: true, fear: 0.6 })); assert.ok(!w({ open: true, far: true })); assert.ok(w({ open: true, fear: 1, occupied: true }));
+});
+test('a climb joins into one record, water is louder, clashing twists are skipped', () => {
+  const p = (t) => ({ samples: [{ t: 1, bpm: 70 }], events: [{ t: 2, label: 'x' }], t, chases: 1, fuses: 3 }), a = joinParts([p(100), p(50)]); assert.deepEqual(a.samples.map((s) => s.t), [1, 101]); assert.deepEqual(a.events.map((e) => e.t), [2, 102]); assert.deepEqual([a.t, a.chases, a.fuses], [150, 2, 6]);
+  const wet = FLOORS[1].wet, r = (move, wet) => L.hearingRadius({ fear: 0, move, hidden: false, wet }); assert.ok(r('walk', wet) > r('walk')); assert.equal(r('crouch', wet), r('crouch'));
+  const R = L.rng(4); for (let i = 0; i < 200; i++) for (const F of FLOORS) { const k = pickTwist(1, null, R, F.skip); assert.ok(ALL_TWISTS[k] && !F.skip.includes(k)); }
+});
+test('unlocked floors survive a reload and bad data', () => {
+  assert.equal(new Mind({ v: 1, floor: 2 }).mem.floor, 2); assert.equal(new Mind({ v: 1, floor: 99 }).mem.floor, LAST); assert.equal(new Mind({ v: 1, floor: 'x' }).mem.floor, 0); assert.equal(new Mind({ v: 1, escapes: 3 }).mem.floor, 1); assert.equal(new Mind(null).mem.floor, 0);
+  const m = new Mind(null); m.hid(); m.settled(5); m.climb(2); assert.equal(m.hidesNow, 1); assert.deepEqual(m.calmNow, [5]); assert.equal(m.heat.size, 0); assert.ok(m.cunning > new Mind(null).cunning);
+});
