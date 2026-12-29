@@ -87,17 +87,27 @@ Go back to a floor you have beaten and a random **twist** changes the rules. The
 
 Three difficulties, so you can be scared at your own pace. Switch whenever you like: your floors, stars and medals stay.
 
-| | Lives | Decoys | |
-|---|---|---|---|
-| **Easy** | 5 | 3 | Slower monsters that are hard of hearing |
-| **Normal** | 3 | 2 | It hears you, but gives you room to recover |
-| **Nightmare** | 2 | 1 | Sharp ears, fast hands |
+![The title screen, with difficulty buttons, floors marked with stars, and the Listener waiting in the dark.](docs/title.jpg)
 
-- **Stars:** each floor has three. One for getting out, one for never being caught, one for keeping your heart calm.
-- **Medals:** 15 to earn, from taking your first fuse to clearing every floor on Nightmare.
-- **Stuck?** Lose a floor twice and you start it with an extra decoy. Being caught never costs you the fuses you have found, unless it was your last life.
+| Difficulty | Lives | Decoys | What it is like |
+|---|---|---|---|
+| <img src="docs/mode-easy.jpg" width="330" alt="Easy selected"> | 5 | 3 | Slower monsters that are hard of hearing. Start here if you scare easily. |
+| <img src="docs/mode-normal.jpg" width="330" alt="Normal selected"> | 3 | 2 | It hears you, but gives you room to recover. |
+| <img src="docs/mode-nightmare.jpg" width="330" alt="Nightmare selected"> | 2 | 1 | Sharp ears, fast hands. Only for calm hearts. |
+
+### Stars
+
+Each floor has three: one for getting out, one for never being caught, one for keeping your heart calm.
 
 ![The elevator screen after a floor: The Ward cleared, three gold stars, never caught.](docs/stars.jpg)
+
+### Medals
+
+There are 15, from taking your first fuse to clearing every floor on Nightmare.
+
+![The medal list on the end screen: 9 of 15 earned, with two new ones in gold.](docs/medals.jpg)
+
+**Stuck?** Lose a floor twice and you start it with an extra decoy. Being caught never costs you the fuses you have found, unless it was your last life.
 
 ## Then you read your autopsy
 
