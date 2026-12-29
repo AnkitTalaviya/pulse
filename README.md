@@ -2,7 +2,7 @@
 
 <h3 align="center">A horror game that hunts you by your real heartbeat.</h3>
 
-<p align="center"><b><a href="https://ankittalaviya.github.io/pulse/">▶ Play in your browser</a></b><br>Free. Nothing to install. Chrome or Edge on a computer.<br>No heart rate band? Play with a simulated pulse.</p>
+<p align="center"><b><a href="https://ankittalaviya.github.io/pulse/">▶ Play in your browser</a></b><br>A free heart rate horror game for your browser. Nothing to install. Chrome or Edge on a computer.<br>No heart rate band? Play with a simulated pulse.</p>
 
 ![The Listener gallops down a dark corridor on all fours while the heart rate on screen climbs from 70 to 111.](docs/chase.webp)
 
