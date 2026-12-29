@@ -22,6 +22,9 @@ let mind = new Mind(recall()); const remember = () => { try { localStorage.setIt
 const knows = () => { $('memory').hidden = !mind.mem.runs; $('memoryText').textContent = `It remembers you from ${mind.mem.runs} earlier run${mind.mem.runs === 1 ? '' : 's'}.`; };
 const sense = new Sense($('sense')); let lastTwist = null;
 const lies = $('lies'); try { lies.checked = localStorage.getItem('pulse.lies') === '1'; } catch { /* default: off */ } lies.onchange = () => { try { localStorage.setItem('pulse.lies', lies.checked ? '1' : '0'); } catch { /* this visit only */ } };
+const volumes = document.querySelectorAll('.heartvol'), setVolume = (v) => { snd.heartVolume = v / 100; for (const x of volumes) x.value = v; };
+try { setVolume(Math.min(200, Math.max(0, Number(localStorage.getItem('pulse.volume') ?? 100)))); } catch { setVolume(100); }
+for (const x of volumes) { x.oninput = () => { setVolume(Number(x.value)); try { localStorage.setItem('pulse.volume', x.value); } catch { /* this visit only */ } }; x.onchange = () => { audioOn(); snd.heartbeat(0.25, 72); }; }
 const beatClock = new BeatClock(); band.addEventListener('beat', (e) => beatClock.add(e.detail.beats, e.detail.bpm));
 /** What the band says right now, not a smoothed value. */
 const measured = () => (useBand && band.live ? band.bpm : g ? g.heart.bpm : 70);
@@ -89,7 +92,7 @@ function stepCalibration(dt) {
   const ok = !useBand || band.live; if (ok) calib.t += dt; calib.tick += dt;
   if (calib.tick > 1) { calib.tick = 0; const v = useBand ? band.bpm : 70 + rand(-1, 1); if (ok) { calib.values.push(v); $('big').textContent = Math.round(v); } }
   $('calibNote').textContent = ok ? (useBand ? 'Breathe normally. The sound you hear is your own heart.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.';
-  if (ok && beatClock.step(dt, useBand ? band.bpm : 70)) { snd.heartbeat(0.25); $('big').style.setProperty('--beat', 1.06); setTimeout(() => $('big').style.setProperty('--beat', 1), 110); }
+  if (ok && beatClock.step(dt, useBand ? band.bpm : 70)) { snd.heartbeat(0.25, useBand ? band.bpm : 70); $('big').style.setProperty('--beat', 1.06); setTimeout(() => $('big').style.setProperty('--beat', 1), 110); }
   calib.silent = ok ? 0 : calib.silent + dt; $('calibHelp').hidden = calib.silent < 12; $('calibInfo').textContent = useBand ? band.details : '';
   $('bar').firstElementChild.style.width = `${clamp(calib.t / calib.need) * 100}%`;
   if (calib.t >= calib.need && calib.values.length) { resting = calib.values; try { start(); } catch (e) { state = 'title'; show('title'); $('status').textContent = `The game could not start: ${e.message}`; console.error(e); } }
@@ -139,7 +142,7 @@ function stepHeart(dt) {
   if (beat) { g.beat = 1; echoStep(); sense.pulse(g.pos, fear); if (g.decoy) snd.decoyBeat(g.decoy.at); if (fear > 0.12 || g.hidden) rumble(0.18 + fear * 0.65, fear * 0.2, 75); setTimeout(() => state === 'play' && fear > 0.12 && rumble(0.1 + fear * 0.4, 0, 55), 210); }
   // The sound is the measured beat. Only if the player opts in does it drift ahead as dread builds.
   const lying = lies.checked && !g.focus && g.fuses > 0 && g.pacing.phase === 'build' && g.pacing.tension > 0.5 && fear < 0.6; g.lie += ((lying ? 0.16 : 0) - g.lie) * Math.min(1, dt * 0.25); g.heardPhase += (measured() / 60) * (1 + g.lie) * dt;
-  if (g.lie < 0.01 ? beat : g.heardPhase >= 1) { g.heardPhase = 0; snd.heartbeat(g.quietBed > 0 || g.focus ? Math.min(1, fear + 0.4) : fear + g.lie); }
+  if (g.lie < 0.01 ? beat : g.heardPhase >= 1) { g.heardPhase = 0; snd.heartbeat(Math.min(1, g.quietBed > 0 || g.focus ? fear + 0.4 : fear + g.lie), measured() * (1 + g.lie)); }
   if (lying && !g.toldLie) { g.toldLie = true; after(14, () => hint('The heartbeat you hear can lie. The number never does.', 6)); }
   if (fear > 0.6) g.frightAt = g.t; else if (g.frightAt !== null && fear < 0.3) { mind.settled(g.t - g.frightAt); g.frightAt = null; }
   if (fear > 0.65) g.peakT = g.t; else if (fear < 0.25 && g.t - g.peakT < 90 && g.peakT > 0) { g.peakT = -1; speak('calm'); }

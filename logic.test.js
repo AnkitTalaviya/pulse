@@ -96,3 +96,9 @@ test('beat clock matches the measured rate, follows changes at once, and uses ex
   const e = new L.BeatClock(); e.add([0.9, 1.1, 0.8], 60); const a = run(e, 6, 60); assert.ok([0.9, 1.1, 0.8, 1].every((g, i) => Math.abs(a[i + 1] - a[i] - g) < 0.02), String(a));
   const j = new L.BeatClock(); j.add([5, 0.01, 0.4, 1], 60); assert.deepEqual(j.queue, [1]); j.add([1, 1, 1, 1, 1], 60); assert.equal(j.queue.length, 3);
 });
+test('heart sound: lub is deeper and longer than dub, clean start and end, full level', async () => {
+  const { renderThump, lubDubGap } = await import('./src/heartsound.js'), R = 48000, zero = (a) => { let n = 0; for (let i = 1; i < 4800; i++) n += (a[i] >= 0) !== (a[i - 1] >= 0); return n; }, half = (a) => { const e = a.reduce((x, y) => x + y * y, 0); let s = 0; for (let i = 0; i < a.length; i++) if ((s += a[i] * a[i]) > e * 0.9) return i / R; };
+  const avg = (k, f) => { let s = 0; for (let i = 0; i < 12; i++) s += f(renderThump(k, R, L.rng(i))); return s / 12; }; assert.ok(avg('lub', half) > avg('dub', half)); assert.ok(avg('lub', zero) < avg('dub', zero));
+  for (const k of ['lub', 'dub']) { const a = renderThump(k, R, L.rng(3)); assert.ok(a.every((x) => Math.abs(x) <= 0.951)); assert.ok(Math.abs(a[0]) < 0.05 && Math.abs(a.at(-1)) < 0.001); }
+  for (let b = 40; b <= 200; b += 10) assert.ok(lubDubGap(b) < (60 / b) * 0.6); assert.ok(lubDubGap(60) > lubDubGap(140));
+});

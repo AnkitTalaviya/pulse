@@ -1,13 +1,19 @@
 // Every sound is synthesised here; there are no audio files.
+import { renderThump, lubDubGap } from './heartsound.js';
 export class Sound {
-  start() {
-    const c = (this.c = new AudioContext()); this.master = new GainNode(c, { gain: 0.8 });
-    this.master.connect(new DynamicsCompressorNode(c, { threshold: -14, ratio: 8 })).connect(c.destination);
+  start(context) {
+    const c = (this.c = context ?? new AudioContext()); this.master = new GainNode(c, { gain: 0.8 });
+    // Last stage: untouched up to 0.8, then rounded off so the sum of everything can never pass 0.98 and crackle.
+    const curve = Float32Array.from({ length: 8193 }, (_, i) => { const x = (i / 4096 - 1) * 4, a = Math.abs(x); return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); });
+    const speakers = new GainNode(c, { gain: 0.25 }); speakers.connect(new WaveShaperNode(c, { curve })).connect(c.destination);
+    this.master.connect(new DynamicsCompressorNode(c, { threshold: -14, ratio: 8 })).connect(speakers);
     this.bed = new GainNode(c, { gain: 1 }); this.bed.connect(this.master);
     const len = c.sampleRate * 3; this.noise = new AudioBuffer({ length: len, sampleRate: c.sampleRate });
     const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const ir = new AudioBuffer({ length: c.sampleRate * 2.6, numberOfChannels: 2, sampleRate: c.sampleRate });
     for (let k = 0; k < 2; k++) { const a = ir.getChannelData(k); for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3; }
+    this.thumps = Object.fromEntries(['lub', 'dub'].map((kind) => [kind, Array.from({ length: 5 }, () => { const x = renderThump(kind, c.sampleRate), b = new AudioBuffer({ length: x.length, sampleRate: c.sampleRate }); b.copyToChannel(x, 0); return b; })]));
+    this.chest = new GainNode(c, { gain: (this.volume ?? 1) * 1.5 }); this.chest.connect(new DynamicsCompressorNode(c, { threshold: -3, knee: 2, ratio: 20, attack: 0.002, release: 0.09 })).connect(new GainNode(c, { gain: 0.8 })).connect(speakers);
     this.verb = new ConvolverNode(c, { buffer: ir }); this.verb.connect(new GainNode(c, { gain: 0.45 })).connect(this.master);
     for (const [f, g] of [[36.7, 0.2], [38.9, 0.16], [55.4, 0.05]]) { const o = new OscillatorNode(c, { type: 'sawtooth', frequency: f }); o.connect(new BiquadFilterNode(c, { type: 'lowpass', frequency: 130 })).connect(new GainNode(c, { gain: g })).connect(this.bed); o.start(); }
     const air = new AudioBufferSourceNode(c, { buffer: this.noise, loop: true }); air.connect(new BiquadFilterNode(c, { type: 'bandpass', frequency: 240, Q: 0.6 })).connect(new GainNode(c, { gain: 0.045 })).connect(this.bed); air.start();
@@ -31,7 +37,13 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(new BiquadFilterNode(this.c, { type, frequency: freq, Q: q })).connect(g).connect(this.#out(at)); s.start(t, Math.random() * 2); s.stop(t + dur + 0.05);
   }
-  heartbeat(fear) { const g = 0.36 + fear * 0.5; const second = 0.24 - fear * 0.07; for (const [d, k] of [[0, 1], [second, 0.7]]) { this.tone(68, 38, 0.18, g * k, { delay: d }); this.tone(150, 82, 0.09, g * k * 0.55, { type: 'triangle', delay: d }); this.hiss(210, 0.06, g * k * 0.5, { type: 'lowpass', delay: d }); } } // low thump, plus a higher knock small speakers can play
+  /** The player's own heart: separate channel, so nothing else can squash it. */
+  heartbeat(fear, bpm = 72) {
+    if (!this.c) return; const t = this.c.currentTime, level = (0.62 + fear * 0.38) * (0.95 + Math.random() * 0.1);
+    this.#thump('lub', t, level, 1 + fear * 0.07, this.chest); this.#thump('dub', t + lubDubGap(bpm), level * (0.68 + fear * 0.16), 1 + fear * 0.07, this.chest);
+  }
+  #thump(kind, t, level, speed, out) { const set = this.thumps[kind], s = new AudioBufferSourceNode(this.c, { buffer: set[(Math.random() * set.length) | 0], playbackRate: speed * (0.985 + Math.random() * 0.03) }), g = new GainNode(this.c, { gain: level }); s.connect(g).connect(out); s.start(t); }
+  set heartVolume(v) { this.volume = v; if (this.chest) this.chest.gain.setTargetAtTime(v * 1.5, this.c.currentTime, 0.03); }
   step(loud, at) { this.hiss(170 + Math.random() * 60, 0.13, loud, { type: 'lowpass', at }); this.hiss(1900, 0.04, loud * 0.16, { at }); }
   beastStep(at, chase) { this.tone(72, 30, 0.24, chase ? 1.3 : 0.85, { at }); this.hiss(650, 0.12, 0.35, { at }); }
   click(at) { const n = 3 + ((Math.random() * 6) | 0); for (let i = 0; i < n; i++) this.hiss(1500 + Math.random() * 900, 0.03, 0.8, { q: 7, at, delay: i * (0.05 + Math.random() * 0.03) }); }
@@ -55,7 +67,7 @@ export class Sound {
   }
   drip(at) { this.tone(900 + Math.random() * 500, 380, 0.07, 0.35, { at }); this.hiss(420, 0.16, 0.25, { at, q: 2 }); }
   thud(at) { this.tone(88, 26, 0.5, 1.5, { at }); this.hiss(500, 0.3, 1, { at }); this.click(at); }
-  decoyBeat(at) { this.tone(82, 46, 0.16, 1.3, { at }); this.tone(66, 40, 0.2, 1, { at, delay: 0.2 }); }
+  decoyBeat(at) { if (!this.c) return; const out = this.#out(at), t = this.c.currentTime; this.#thump('lub', t, 1.5, 1.25, out); this.#thump('dub', t + 0.2, 1.1, 1.25, out); }
   glass(at) { for (let i = 0; i < 9; i++) this.tone(1800 + Math.random() * 3500, 1500, 0.12 + Math.random() * 0.2, 0.22, { type: 'triangle', at, delay: Math.random() * 0.12 }); this.hiss(5200, 0.25, 0.8, { at }); }
   pickup() { this.tone(420, 840, 0.3, 0.16, { type: 'triangle' }); this.hiss(3000, 0.12, 0.16); }
   locker() { this.hiss(500, 0.25, 0.45); this.tone(190, 140, 0.45, 0.16, { type: 'triangle' }); }

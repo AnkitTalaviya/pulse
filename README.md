@@ -81,6 +81,7 @@ The pacing, scares and heartbeat mechanics follow published studies on fear, enj
 | `src/creatures.js` | Models and movement of the Listener and the Echo |
 | `src/pacing.js` | Build, peak and relax cycle, omens, run twists |
 | `src/sense.js` | The Focus ability |
+| `src/heartsound.js` | Synthesised lub-dub |
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
 | `src/lines.js` | Everything the creature says without AI. Add your own lines here |
 | `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |
