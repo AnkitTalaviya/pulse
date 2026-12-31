@@ -1,51 +1,35 @@
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BeatClock, HeartModel, SimulatedHeart, FearDirector, makeLevel, distances, nextStep, hearingRadius, DIRS, SCARES, key, reveal, wayToUnexplored } from './logic.js';
 import { Mind } from './mind.js';
 import { HeartBand } from './heart.js';
-import { World, C, H, at } from './world.js';
+import { Smooth } from './smooth.js';
 import { Sound } from './audio.js';
 import { Pacing, TWISTS, chooseTwist } from './pacing.js';
-import { Sense } from './sense.js';
 import { Progress, MODES, MEDALS, starText } from './progress.js';
 import { FLOORS, LAST, gateWants, joinParts } from './floors.js';
-import { drawMap } from './map.js';
-import { Voice } from './voice.js';
-import { drawReport, clock } from './report.js';
+/** The rest of the program, and what is made with it. Empty until boot() and prepare() fill it in. */
+let THREE, World, C, H, at, Picture, Sense, Voice, drawMap, drawReport, clock, world, cam, picture, sense, voice;
 
-const $ = (id) => document.getElementById(id), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rand = (a, b) => a + Math.random() * (b - a);
-const band = new HeartBand(), voice = new Voice(), snd = new Sound(), world = new World($('view')), cam = world.camera;
+const $ = (id) => document.getElementById(id), breathe = (ms) => new Promise((ok) => setTimeout(ok, ms)), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rand = (a, b) => a + Math.random() * (b - a);
+const band = new HeartBand(), snd = new Sound();
 const recall = () => { try { return JSON.parse(localStorage.getItem('pulse.mind')); } catch { return null; } };
 let mind = new Mind(recall()); const remember = () => { try { localStorage.setItem('pulse.mind', JSON.stringify(mind.mem)); } catch { /* memory lasts until the page closes */ } };
 const knows = () => { $('memory').hidden = !mind.mem.runs; $('memoryText').textContent = `It remembers you from ${mind.mem.runs} earlier run${mind.mem.runs === 1 ? '' : 's'}.`; };
 let prog = new Progress((() => { try { return JSON.parse(localStorage.getItem('pulse.progress')); } catch { return null; } })()); const keep = () => { try { localStorage.setItem('pulse.progress', JSON.stringify(prog.save())); } catch { /* this visit only */ } };
-const sense = new Sense($('sense')); let lastTwist = null, floor = 0, picked = 0, climb = null;
+let lastTwist = null, floor = 0, picked = 0, climb = null;
 const lies = $('lies'); try { lies.checked = localStorage.getItem('pulse.lies') === '1'; } catch { /* default: off */ } lies.onchange = () => { try { localStorage.setItem('pulse.lies', lies.checked ? '1' : '0'); } catch { /* this visit only */ } };
 const volumes = document.querySelectorAll('.heartvol'), setVolume = (v) => { snd.heartVolume = v / 100; for (const x of volumes) x.value = v; };
 try { setVolume(Math.min(200, Math.max(0, Number(localStorage.getItem('pulse.volume') ?? 100)))); } catch { setVolume(100); }
 for (const x of volumes) { x.oninput = () => { setVolume(Number(x.value)); try { localStorage.setItem('pulse.volume', x.value); } catch { /* this visit only */ } }; x.onchange = () => { audioOn(); snd.heartbeat(0.25, 72); }; }
 const beatClock = new BeatClock(); band.addEventListener('beat', (e) => beatClock.add(e.detail.beats, e.detail.bpm));
+// Write to the page only when something changed. Every write makes the browser lay it out again.
+const say = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; }, style = (e, name, value) => { if (e.style.getPropertyValue(name) !== value) e.style.setProperty(name, value); }, hide = (id, on) => { const e = $(id); if (e.hidden !== on) e.hidden = on; };
 /** What the band says right now, not a smoothed value. */
 const measured = () => (useBand && band.live ? band.bpm : g ? g.heart.bpm : 70);
 const keys = new Set(); let state = 'title', g = null, useBand = false, resting = null, padBefore = [], calib = null, breakOffered = false;
 
 // ---------- picture ----------
-const composer = new EffectComposer(world.renderer), renderPass = new RenderPass(new THREE.Scene(), cam), bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 0.75);
-const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, time: { value: 0 }, fear: { value: 0 }, beat: { value: 0 }, hurt: { value: 0 } },
-  vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse;uniform float time,fear,beat,hurt;varying vec2 u;
-  float n(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-  void main(){vec2 c=u-.5;float r=dot(c,c);vec2 w=u-c*r*(.04+fear*.1+beat*fear*.09);vec2 o=c*r*(.012+fear*.045+hurt*.1);
-  vec3 k=vec3(texture2D(tDiffuse,w+o).r,texture2D(tDiffuse,w).g,texture2D(tDiffuse,w-o).b);
-  float l=dot(k,vec3(.3,.59,.11));k=mix(k,vec3(l)*vec3(1.05,.98,.92),fear*.45);
-  k*=1.-smoothstep(.1,.62-fear*.17-beat*fear*.08,r);k+=vec3(.2,.004,0.)*(beat*fear*.45+hurt)*smoothstep(.06,.5,r);
-  k+=(n(u*913.+fract(time)*7.)-.5)*(.018+fear*.03);gl_FragColor=vec4(max(k,0.),1.);}` });
-composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(lens);
-function resize() { const r = Math.min(devicePixelRatio, 1.5); world.renderer.setPixelRatio(r); world.renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(r); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+const sharpest = () => Math.min(devicePixelRatio, 1.5), smooth = new Smooth(sharpest(), (() => { try { return Number(localStorage.getItem('pulse.scale')); } catch { return 0; } })()); let ready = false, still = 0;
+function resize() { smooth.limit(sharpest()); if (!picture) return; picture.size(innerWidth, innerHeight, smooth.scale); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); still = 0; }
 addEventListener('resize', resize); resize();
 
 // ---------- input ----------
@@ -54,12 +38,12 @@ addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', 
 addEventListener('mousemove', (e) => { if (state === 'play' && document.pointerLockElement) look(e.movementX * 0.0021, e.movementY * 0.0021); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'play' && !g.pad) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
-$('view').addEventListener('click', () => state === 'play' && lock());
+$('view').addEventListener('click', () => state === 'play' && lock()); document.addEventListener('pointerlockerror', () => state === 'play' && !g.pad && hint('Click to look around.', 5));
 const lock = () => { try { $('view').requestPointerLock()?.catch?.(() => {}); } catch { /* controller play works without it */ } };
 const look = (x, y) => { g.yaw -= x; g.pitch = clamp(g.pitch - y, -1.35, 1.35); };
 const toggleTorch = () => { g.torch = !g.torch; snd.hiss(2600, 0.03, 0.25); };
 let mapOn = true; const toggleMap = () => { mapOn = !mapOn; $('map').hidden = !mapOn; };
-const getPad = () => navigator.getGamepads().find((p) => p?.connected && p.mapping === 'standard');
+const getPad = () => [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected && p.mapping === 'standard');
 const rumble = (strong, weak, ms) => { if (g?.pad) getPad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong), weakMagnitude: clamp(weak) }).catch(() => {}); };
 function readPad() {
   const p = getPad(), out = { x: 0, z: 0, lx: 0, ly: 0, sprint: false, hit: () => false }; if (!p) return out;
@@ -70,7 +54,7 @@ function readPad() {
 
 // ---------- screens ----------
 const show = (id) => { for (const s of ['title', 'calib', 'pause', 'report']) $(s).hidden = s !== id; $('hud').hidden = !(state === 'play' || state === 'pause'); $(id)?.querySelector('.primary')?.focus({ preventScroll: true }); };
-const audioOn = () => { if (!snd.c) snd.start(); snd.c.resume(); snd.ramp(snd.master, 0.8, 0.1); };
+const audioOn = () => { try { if (!snd.c) { snd.start(); snd.prepare(breathe).catch(() => {}); } snd.c.resume(); snd.ramp(snd.master, 0.8, 0.1); } catch (e) { console.warn('Playing without sound:', e); } };
 async function connect(all) {
   audioOn(); $('status').textContent = 'Choose your band in the Chrome window…';
   try {
@@ -87,7 +71,7 @@ $('fallback').onclick = () => { useBand = false; beginCalibration(); };
 $('forget').onclick = () => { const { floor: reached, cleared } = mind.mem; mind = new Mind(null); Object.assign(mind.mem, { floor: reached, cleared }); remember(); knows(); choose(0); };
 /** Any floor already reached can be the start of the next climb. */
 function choose(i) {
-  picked = Math.min(i, mind.mem.floor); for (const box of document.querySelectorAll('.floors')) { box.hidden = !mind.mem.floor; box.lastElementChild.replaceChildren(...FLOORS.slice(0, mind.mem.floor + 1).map((f, k) => { const b = document.createElement('button'); b.type = 'button'; const n = prog.shown(k); b.textContent = n ? `${f.name}  ${starText(n)}` : f.name; if (n) b.setAttribute('aria-label', `${f.name}, ${n} of 3 stars`); b.setAttribute('aria-pressed', k === picked); b.onclick = () => { choose(k); [...box.lastElementChild.children][k].focus(); }; return b; })); }
+  picked = Math.min(i, mind.mem.floor); if (state === 'report') prepare(picked); for (const box of document.querySelectorAll('.floors')) { box.hidden = !mind.mem.floor; box.lastElementChild.replaceChildren(...FLOORS.slice(0, mind.mem.floor + 1).map((f, k) => { const b = document.createElement('button'); b.type = 'button'; const n = prog.shown(k); b.textContent = n ? `${f.name}  ${starText(n)}` : f.name; if (n) b.setAttribute('aria-label', `${f.name}, ${n} of 3 stars`); b.setAttribute('aria-pressed', k === picked); b.onclick = () => { choose(k); [...box.lastElementChild.children][k].focus(); }; return b; })); }
   $('again').textContent = picked === LAST || picked ? `Go back to ${FLOORS[picked].name}` : 'Go back in';
 }
 function chooseMode(m) {
@@ -100,33 +84,34 @@ function drawMedals(fresh = []) {
 let toastTimer; function medal(id, quiet) { const name = prog.award(id); if (!name) return; keep(); climb.won.push(id); if (quiet) return; toast(name); }
 function toast(name) { $('toast').textContent = `Medal earned: ${name}`; $('toast').style.opacity = 1; snd.medal(); clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').style.opacity = 0), 4500); }
 chooseMode(prog.mode); drawMedals(); knows(); choose(mind.mem.cleared ? 0 : mind.mem.floor);
-$('resume').onclick = () => { state = 'play'; show(); audioOn(); last = performance.now(); lock(); };
+$('resume').onclick = () => { state = 'play'; show(); audioOn(); last = performance.now(); smooth.rest(); lock(); };
 $('quit').onclick = () => finish('quit');
-$('again').onclick = () => { audioOn(); if (useBand && !band.live) { state = 'title'; show('title'); $('status').textContent = 'The band stopped sending. Connect it again.'; return; } start(undefined, undefined, picked); };
+$('again').onclick = () => { audioOn(); if (useBand && !band.live) { state = 'title'; show('title'); $('status').textContent = 'The band stopped sending. Connect it again.'; return; } const i = picked, go = () => state === 'report' && start(undefined, undefined, i); if (prepared.has(i)) go(); else prepare(i).then(go); };
 function pause(title = 'Paused', text = 'It is still listening.') { state = 'pause'; $('pauseTitle').textContent = title; $('pauseText').textContent = text; show('pause'); document.exitPointerLock?.(); voice.hush(); snd.ramp(snd.master, 0, 0.1); }
-function beginCalibration() { state = 'calib'; show('calib'); calib = { t: 0, need: useBand ? 25 : 4, values: [], tick: 0, silent: 0 }; $('calibHelp').hidden = true; $('bar').firstElementChild.style.width = 0; $('big').textContent = '--'; voice.warm(); }
+function beginCalibration() { state = 'calib'; show('calib'); calib = { t: 0, need: useBand ? 25 : 4, values: [], tick: 0, silent: 0 }; $('calibHelp').hidden = true; $('bar').firstElementChild.style.width = 0; $('big').textContent = '--'; prepare(picked).then(() => voice?.warm(), fail); }
 function stepCalibration(dt) {
-  const ok = !useBand || band.live; if (ok) calib.t += dt; calib.tick += dt;
+  const ok = !useBand || band.live, there = prepared.has(picked); if (ok) calib.t += dt; calib.tick += dt;
   if (calib.tick > 1) { calib.tick = 0; const v = useBand ? band.bpm : 70 + rand(-1, 1); if (ok) { calib.values.push(v); $('big').textContent = Math.round(v); } }
-  $('calibNote').textContent = ok ? (useBand ? 'Breathe normally. The sound you hear is your own heart.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.';
+  say('calibNote', !there && calib.t >= calib.need ? 'Almost there. The building is still being made ready.' : ok ? (useBand ? 'Breathe normally. The sound you hear is your own heart.' : 'Using a simulated pulse.') : 'The band went quiet. Restarting its signal. Keep HR broadcast on and the workout running.');
   if (ok && beatClock.step(dt, useBand ? band.bpm : 70)) { snd.heartbeat(0.25, useBand ? band.bpm : 70); $('big').style.setProperty('--beat', 1.06); setTimeout(() => $('big').style.setProperty('--beat', 1), 110); }
-  calib.silent = ok ? 0 : calib.silent + dt; $('calibHelp').hidden = calib.silent < 12; $('calibInfo').textContent = useBand ? band.details : '';
+  calib.silent = ok ? 0 : calib.silent + dt; hide('calibHelp', calib.silent < 12); say('calibInfo', useBand ? band.details : '');
   $('bar').firstElementChild.style.width = `${clamp(calib.t / calib.need) * 100}%`;
-  if (calib.t >= calib.need && calib.values.length) { resting = calib.values; try { start(undefined, undefined, picked); } catch (e) { state = 'title'; show('title'); $('status').textContent = `The game could not start: ${e.message}`; console.error(e); } }
+  if (there && calib.t >= calib.need && calib.values.length) { resting = calib.values; try { start(undefined, undefined, picked); } catch (e) { state = 'title'; show('title'); $('status').textContent = `The game could not start: ${e.message}`; console.error(e); } }
 }
 
 // ---------- run ----------
 function start(seed = (Math.random() * 1e9) | 0, twist, to = 0, on = false) {
   floor = to; const F = FLOORS[floor], level = makeLevel(seed, F.size, F), heart = new HeartModel(), was = on ? g : null; heart.calibrate(resting ?? [70]);
   if (was) { Object.assign(heart, { baseline: was.heart.baseline, range: was.heart.range, recent: was.heart.recent, smooth: was.heart.smooth }); mind.climb(floor); } else { climb = { parts: [], from: floor, won: [] }; mind.begin(); mind.depth = floor; }
-  world.build(level, F.key); renderPass.scene = world.scene;
+  world.build(level, F.key); smooth.rest(12);
   g = { t: 0, level, heart, sim: new SimulatedHeart(heart.baseline), director: new FearDirector(Math.random, was ? was.director.stats : mind.mem.scares), events: [], pos: at(level.start, 1.62), yaw: Math.PI, pitch: 0, eye: 1.62, torch: true, fuses: 0, lives: prog.rules.lives, rules: prog.rules, caughtN: 0, fearSum: 0, hidden: null, stamina: 1, tired: false, bob: 0, move: 'still',
     beast: { pos: at(level.creature), mode: 'dormant', wake: 26, target: null, step: 0, click: 4, notice: 0, chaseT: 0, quiet: 0, speed: 0, rage: 0, pull: 0, scan: 0 },
-    pacing: new Pacing(), twist: null, heardPhase: 0, lie: 0, focus: false, frightAt: null, usedLockers: new Set(), phase: 0, beat: 0, hurt: 0, black: 0, lamp: 1, flicker: 0, quietBed: 0, later: [], sampleT: 0, lineT: -30, calmFrom: null, figureT: 0, grace: 0, over: false, peakT: 0, seen: new Set(), visited: new Map(), mapT: 0, lift: 0, glow: 0, floor, decoys: Math.min(4, prog.rules.decoys + (was?.decoys ?? 0) + prog.help(to)), decoy: null, jarCells: [], echo: { pos: at(level.start), awake: false, move: 0, from: null, to: null, away: 0, seen: false }, circles: 0, circleHint: 0, pad: false, lost: false, hot: 0 };
+    pacing: new Pacing(), twist: null, heardPhase: 0, lie: 0, focus: false, frightAt: null, usedLockers: new Set(), phase: 0, beat: 0, hurt: 0, black: 0, lamp: 1, flicker: 0, quietBed: 0, later: [], sampleT: 0, lineT: -30, calmFrom: null, figureT: 0, grace: 0, over: false, peakT: 0, seen: new Set(), visited: new Map(), mapT: 0, lift: 0, glow: 0, floor, decoys: Math.min(4, prog.rules.decoys + (was?.decoys ?? 0) + prog.help(to)), decoy: null, jarCells: [], echo: { pos: at(level.start), awake: false, move: 0, from: null, to: null, away: 0, seen: false }, circles: 0, circleHint: 0, pad: false, lost: false, hot: 0, doors: 0 };
   const spots = level.cells.filter((c) => c.x + c.z > 5 && !level.fuses.some((f) => f.x === c.x && f.z === c.z) && !level.lockers.some((l) => l.x === c.x && l.z === c.z));
   for (let i = 0; i < 3; i++) { const c = spots.splice((Math.random() * spots.length) | 0, 1)[0]; g.jarCells.push({ ...c, taken: false }); world.jars[i].group.position.copy(at(c, F.wet ? 0.17 : 0)); world.jars[i].group.visible = true; }
   sense.reset(); g.twist = lastTwist = twist ?? (floor < mind.mem.floor || mind.mem.cleared ? chooseTwist(1, lastTwist, Math.random, F.skip) : null); // a floor's first visit is played straight
   if (was) { g.sim.arousal = was.sim.arousal; g.pad = was.pad; } if (g.twist === 'dark') g.decoys = Math.max(3, g.decoys); if (g.twist === 'frail') { g.lives = 1; g.decoys = Math.max(3, g.decoys); } if (F.echo === 'start' && g.twist !== 'frail') after(15, wakeEcho); if (g.twist === 'rust') g.lift = 0.5; if (g.twist === 'awake') { g.fuses = 1; for (const f of world.fuses.slice(0, 1)) { f.taken = true; f.core.visible = false; f.light.intensity = 0; } after(12, wakeEcho); }
+  if (g.twist === 'awake' || (F.echo !== 'none' && g.twist !== 'frail')) world.echo; // it will wake up on this floor. If it is not there yet, make it now, while the screen is black
   state = 'play'; show(); $('black').style.opacity = g.black = 1; after(3.4, () => { if (!g.over) g.black = 0; }); card(F); $('slats').hidden = true; $('line').style.opacity = 0; if (document.activeElement) document.activeElement.blur(); lock(); last = performance.now();
   if (prog.help(floor)) after(19.5, () => hint(`This floor has beaten you ${prog.fails[floor]} times. You carry extra decoy hearts.`, 5));
   after(4.5, () => hint('Find 3 fuses. Bring them back to this elevator.', 6)); if (g.twist) after(11, () => hint(`${TWISTS[g.twist].name}. ${TWISTS[g.twist].text}`, 8)); else if (floor) after(11, () => hint(F.rule, 8)); else { after(11, () => hint('It can hear your heart. Stay calm and it cannot find you.', 7)); after(32, () => hint(`Hold ${g.pad ? 'L1' : 'R'} to focus. Every heartbeat shows what is near.`, 7)); } after(22, () => speak(F.voice));
@@ -140,7 +125,7 @@ function leave() {
   g.over = true; g.by = null; g.black = 1; snd.power(); mark(`Left ${FLOORS[floor].name}`); voice.hush(); $('prompt').textContent = ''; mind.mem.floor = Math.max(mind.mem.floor, floor + 1); remember();
   $('hint').style.opacity = 0; $('card').className = 'cleared'; $('cardDepth').textContent = `${FLOORS[floor].name} cleared`; $('cardName').textContent = starText(r.total); $('cardName').setAttribute('aria-label', `${r.total} of 3 stars`);
   $('cardRule').textContent = [r.untouched ? 'Never caught.' : `Caught ${g.caughtN === 1 ? 'once' : g.caughtN + ' times'}. Get through untouched for another star.`, r.calm ? 'You kept your heart calm.' : 'Keep your heart calmer for another star.', r.won.length ? `Medal${r.won.length > 1 ? 's' : ''}: ${r.won.map((m) => MEDALS[m][0]).join(', ')}.` : ''].join(' '); after(0.5, () => { $('card').style.opacity = 1; snd.medal(); });
-  after(5.5, () => { climb.parts.push(part()); start(undefined, undefined, floor + 1, true); });
+  after(2, () => prepare(floor + 1)); const go = () => { if (!prepared.has(floor + 1)) return after(0.1, go); climb.parts.push(part()); start(undefined, undefined, floor + 1, true); }; after(5.5, go);
 }
 const after = (s, fn) => g.later.push({ t: g.t + s, fn });
 const mark = (label, major = true, rise = null) => { const e = { t: g.t, label, major, rise }; g.events.push(e); return e; };
@@ -183,7 +168,7 @@ function stepPlayer(dt, pad) {
   let x = pad.x + keys.has('KeyD') - keys.has('KeyA'), z = pad.z + keys.has('KeyS') - keys.has('KeyW'); const len = Math.hypot(x, z); if (len > 1) { x /= len; z /= len; }
   g.focus = keys.has('KeyR') || pad.focus; const crouch = g.focus || keys.has('KeyC') || keys.has('ControlLeft') || g.padCrouch, wants = keys.has('ShiftLeft') || pad.sprint; if (g.tired && g.stamina > 0.35) g.tired = false;
   const moving = !g.hidden && len > 0.1, sprint = moving && wants && !crouch && !g.tired && g.stamina > 0; g.move = !moving ? 'still' : crouch ? 'crouch' : sprint ? 'sprint' : 'walk';
-  g.stamina = clamp(g.stamina + (sprint ? -dt / 7 : dt / 9)); if (g.stamina <= 0) g.tired = true; $('stamina').style.opacity = g.stamina < 0.99 ? 1 : 0; $('stamina').firstElementChild.style.width = `${g.stamina * 100}%`;
+  g.stamina = clamp(g.stamina + (sprint ? -dt / 7 : dt / 9)); if (g.stamina <= 0) g.tired = true; style($('stamina'), 'opacity', g.stamina < 0.99 ? '1' : '0'); style($('stamina').firstElementChild, 'transform', `scaleX(${g.stamina.toFixed(3)})`);
   if (moving) { const fromX = g.pos.x, fromZ = g.pos.z, v = { crouch: 1.25, walk: 2.45, sprint: 4.6 }[g.move] * dt, s = Math.sin(g.yaw), c = Math.cos(g.yaw); g.pos.x += (x * c + z * s) * v; g.pos.z += (z * c - x * s) * v; collide(g.pos); const b = g.bob; g.bob += v * 1.45; if ((g.bob | 0) !== (b | 0)) { const loud = { crouch: 0.06, walk: 0.26, sprint: 0.55 }[g.move]; if (FLOORS[floor].wet) snd.splash(loud * 1.3); else snd.step(loud); const mx = g.pos.x - fromX, mz = g.pos.z - fromZ; if (mx || mz) world.footprint(g.pos, Math.atan2(-mx, -mz)); } }
   g.eye += ((crouch && !g.hidden ? 1.0 : 1.62) - g.eye) * Math.min(1, dt * 9); interact(); g.use = false;
 }
@@ -201,8 +186,10 @@ function interact() {
     else if (locker && g.twist === 'rust' && g.usedLockers.has(locker)) label = 'Rusted shut';
     else if (locker) { label = `${key}  Hide`; act = () => { g.hidden = locker; g.usedLockers.add(locker); g.hideT = g.t; g.yaw = Math.atan2(locker.dx, locker.dz); g.pitch = 0; $('slats').hidden = false; snd.locker(); mind.hid(); const b = g.beast; if (b.mode === 'chase' && b.pos.distanceTo(at(locker)) < 3.2) b.pull = 1.2; else if (b.mode === 'chase') { b.mode = 'search'; b.checked = false; b.checking = null; b.target = { x: locker.x, z: locker.z }; b.until = g.t + 14; } if (!g.saidHide) { g.saidHide = true; hint('Slow your heart. It is listening at the door.', 5); } }; }
   }
-  $('prompt').textContent = label; if (g.use && act) act();
+  say('prompt', label); if (g.use && act) act();
 }
+/** The next cell on the way there. The same answer holds until someone enters another cell or a living wall moves. */
+function route(from, to) { const id = [from.x, from.z, to.x, to.z, g.doors].join(); if (g.routeId !== id) { g.routeId = id; g.route = nextStep(g.level, from, to); } return g.route; }
 const hear = (c) => { const b = g.beast; if (b.mode !== 'chase') { b.mode = 'investigate'; b.target = c; } };
 
 function stepBeast(dt) {
@@ -222,7 +209,7 @@ function stepBeast(dt) {
   if (b.mode === 'investigate') { speed = 2.3; if (bc.x === b.target.x && bc.z === b.target.z) { b.mode = 'search'; b.checked = false; b.checking = null; b.until = g.t + rand(7, 12); if (g.hidden && dist < 2.5) speak('hiding'); } }
   if (b.mode === 'search') { speed = 1.15; if (g.t > b.until) { b.mode = 'patrol'; b.target = null; b.tactic = null; if (g.hidden && !b.feinted && Math.random() < 0.25 + mind.lockerHunch() * 0.6) startFeint(me); } else if (!b.target || (bc.x === b.target.x && bc.z === b.target.z)) { if (b.checking) knock(b.checking); const near = !b.checked && Math.random() < mind.lockerHunch() ? lockerNear(bc) : null; b.checking = near; if (near) { b.checked = true; b.target = { x: near.x, z: near.z }; } else { const o = DIRS.map(([x, z]) => ({ x: bc.x + x, z: bc.z + z })).filter((c) => open(c.x, c.z)); b.target = o[(Math.random() * o.length) | 0]; } } }
   if (b.mode === 'patrol') speed = patrol(b, bc, me, dist, fear);
-  const direct = b.mode === 'chase' && !g.hidden && flat < 4 && sees(b.pos, g.pos), n = nextStep(g.level, bc, b.target ?? bc), goal = direct ? g.pos : at(n), dx = goal.x - b.pos.x, dz = goal.z - b.pos.z, d = Math.hypot(dx, dz);
+  const direct = b.mode === 'chase' && !g.hidden && flat < 4 && sees(b.pos, g.pos), n = route(bc, b.target ?? bc), goal = direct ? g.pos : at(n), dx = goal.x - b.pos.x, dz = goal.z - b.pos.z, d = Math.hypot(dx, dz);
   if (d > 0.06) { const v = Math.min(d, speed * dt); b.pos.x += (dx / d) * v; b.pos.z += (dz / d) * v; const turn = Math.atan2(dx, dz) - world.beast.group.rotation.y; world.beast.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 7); }
   b.speed += ((d > 0.06 ? speed : 0) - b.speed) * Math.min(1, dt * 6); b.rage += ((b.mode === 'chase' ? 1 : 0) - b.rage) * Math.min(1, dt * 5);
   const climbs = b.hush && b.mode === 'patrol' && !b.feint && (b.tactic === 'stalk' || b.tactic === 'ambush') && g.fuses > 0; if (b.ceil > 0.9 && !climbs && !b.fell) { b.fell = true; snd.thud({ x: b.pos.x, y: 0.2, z: b.pos.z }); } if (climbs) b.fell = false;
@@ -279,7 +266,7 @@ function echoStep() {
   e.from = e.pos.clone(); e.to = new THREE.Vector3(e.pos.x + (dx / d) * stride, 0, e.pos.z + (dz / d) * stride); e.move = 0; world.ripple(e.pos, 1.2); e.face = Math.atan2(g.pos.x - e.pos.x, g.pos.z - e.pos.z); world.echo.pose(); if (flat < 16) snd.crack({ x: e.pos.x, y: 1.3, z: e.pos.z });
 }
 function stepEcho(dt) {
-  const e = g.echo, m = world.echo; m.group.visible = e.awake && g.t >= e.away; if (!m.group.visible) return; const lit = echoLit();
+  const e = g.echo; if (!e.awake) return; const m = world.echo; m.group.visible = g.t >= e.away; if (!m.group.visible) return; const lit = echoLit();
   if (e.from) { e.move = Math.min(1, e.move + dt * 9); e.pos.lerpVectors(e.from, e.to, e.move); if (e.move === 1) e.from = null; }
   m.group.position.copy(e.pos); if (e.face !== undefined && !lit) m.group.rotation.y = e.face; m.animate(dt, g.beat, lit && !e.from); const flat = Math.hypot(e.pos.x - g.pos.x, e.pos.z - g.pos.z);
   if (lit && !e.seen && flat < 8) { e.seen = true; snd.stinger(); g.sim.jolt(0.25); mark('You saw the Echo'); }
@@ -297,12 +284,12 @@ function stepDecoy() {
 
 /** The Nest: some walls are doors, and they answer to the player's pulse. */
 function stepGates() {
-  const fear = g.heart.fear, inside = [g.pos, g.beast.pos, g.echo.pos].map((p) => key(cellOf(p)));
+  if (!world.gates.length) return; const fear = g.heart.fear, inside = [g.pos, g.beast.pos, g.echo.pos].map((p) => key(cellOf(p)));
   for (const q of world.gates) {
     const d = Math.hypot(q.pos.x - g.pos.x, q.pos.z - g.pos.z), want = gateWants({ open: q.open, near: d < C * 1.7 && !g.hidden, far: d > C * 3.5, fear, occupied: inside.includes(key(q)) });
     if (want !== q.open) { q.open = want; snd.flesh({ x: q.pos.x, y: 1.4, z: q.pos.z }, want); if (want && !g.saidGate) { g.saidGate = true; hint('It opened because you are calm.', 5); } }
     else if (!want && d < C * 1.1 && fear >= 0.3 && g.t > (g.gateHint ?? 0)) { g.gateHint = g.t + 25; hint('This wall is alive. Calm down and it will open.', 5); }
-    g.level.grid[q.z][q.x] = q.open ? (q.k > 0.6 ? 0 : g.level.grid[q.z][q.x]) : 1;
+    const row = g.level.grid[q.z], cell = q.open ? (q.k > 0.6 ? 0 : row[q.x]) : 1; if (row[q.x] !== cell) { row[q.x] = cell; g.doors++; }
   }
 }
 /** The same warning whether or not anything follows it. */
@@ -311,7 +298,7 @@ function omen() { g.flicker = Math.max(g.flicker, 0.35); snd.omen(); }
 function unseenSpot() { const a = g.yaw + Math.PI / 2 + Math.random() * Math.PI, r = rand(5, 9); return { x: g.pos.x - Math.sin(a) * r, y: rand(0.3, 2.8), z: g.pos.z - Math.cos(a) * r }; }
 function stepSense(dt) {
   const list = []; if (g.focus) { const add = (id, pos, color, size, label, y) => list.push({ id, pos, color, size, label, y });
-    if (g.beast.mode !== 'dormant') add('l', g.beast.pos, '#e5533d', 1, 'Listener', g.beast.ceil > 0.5 ? 2.4 : 1.4); if (world.echo.group.visible) add('e', g.echo.pos, '#ff9a8a', 0.9, 'Echo');
+    if (g.beast.mode !== 'dormant') add('l', g.beast.pos, '#e5533d', 1, 'Listener', g.beast.ceil > 0.5 ? 2.4 : 1.4); if (g.echo.awake && world.echo.group.visible) add('e', g.echo.pos, '#ff9a8a', 0.9, 'Echo');
     world.fuses.forEach((f, i) => f.taken || add('f' + i, f.pos, '#ff8a2c', 0.35, 'Fuse', 1)); g.jarCells.forEach((c, i) => c.taken || add('j' + i, world.jars[i].group.position, '#4fd6b0', 0.25, 'Decoy', 0.2)); add('x', world.exit.position, '#e9e4d8', 0.6, 'Elevator'); }
   sense.update(dt, g.focus && !g.over, cam, list);
 }
@@ -336,10 +323,10 @@ function stepWorld(dt) {
   cam.rotation.set(g.pitch + rand(-shake, shake), g.yaw + rand(-shake, shake), Math.sin(g.bob * Math.PI * 0.5) * 0.004); cam.updateMatrixWorld();
   const dir = cam.getWorldDirection(new THREE.Vector3()), near = clamp(1 - g.beast.pos.distanceTo(g.pos) / 7), sputter = near > 0.2 && Math.sin(g.t * 23) * Math.sin(g.t * 7.1) > 0.75 - near * 0.4 ? 0.35 : 1;
   if (g.over && g.black === 0 && g.by) { // hold its face right in front of yours
-    const m = g.by, near = m === world.echo ? 0.6 : 0.74; world.peek.position.copy(cam.position).addScaledVector(dir, 0.22).y -= 0.42; world.peek.intensity = 1.1; m.group.updateMatrixWorld(true); const h = m.head.getWorldPosition(new THREE.Vector3()), want = cam.position.clone().addScaledVector(dir, near); want.y += m === world.echo ? -0.06 : 0.09; m.group.position.add(want.sub(h)); if (m === world.echo) m.light.intensity = 0.5;
+    const m = g.by, echo = !!m.pose, near = echo ? 0.6 : 0.74; world.peek.position.copy(cam.position).addScaledVector(dir, 0.22).y -= 0.42; world.peek.intensity = 1.1; m.group.updateMatrixWorld(true); const h = m.head.getWorldPosition(new THREE.Vector3()), want = cam.position.clone().addScaledVector(dir, near); want.y += echo ? -0.06 : 0.09; m.group.position.add(want.sub(h)); if (echo) m.light.intensity = 0.5;
   }
   world.torch.intensity = g.over ? 1.6 : g.torch && !g.focus && !dark && !g.hidden ? 42 * jitter * sputter * (FLOORS[floor].torch ?? 1) : 0; const right = new THREE.Vector3(-dir.z, 0, dir.x); world.torch.position.copy(cam.position).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.2, 0)); world.torch.target.position.copy(cam.position).addScaledVector(dir, 6);
-  snd.listener(cam.position, dir); for (const f of world.fuses) f.core.rotation.y += dt; const o = +$('black').style.opacity || 0; $('black').style.opacity = o + (g.black - o) * Math.min(1, dt * 7);
+  snd.listener(cam.position, dir); for (const f of world.fuses) f.core.rotation.y += dt; const o = +$('black').style.opacity || 0; if (o !== g.black) $('black').style.opacity = Math.abs(g.black - o) < 0.01 ? g.black : o + (g.black - o) * Math.min(1, dt * 7);
 }
 /** Fill in the map, and speak up when the player is walking in circles. */
 function stepMap(dt) {
@@ -355,9 +342,8 @@ function stepMap(dt) {
   g.mapT -= dt; if (mapOn && g.mapT <= 0) { g.mapT = 0.08; drawMap($('map'), { level: g.level, seen: g.seen, visited: g.visited, pos: g.pos, yaw: g.yaw, fuses: world.fuses, lockers: world.lockers, jars: g.jarCells, gates: world.gates, powered: g.fuses === 3, C }); }
 }
 function stepHud() {
-  $('map').hidden = !mapOn || g.over;
-  const fear = g.heart.fear; $('bpm').textContent = Math.round(measured()); $('state').textContent = g.lost ? 'no signal' : (useBand ? '' : 'simulated, ') + (fear < 0.25 ? 'calm' : fear < 0.55 ? 'uneasy' : fear < 0.8 ? 'afraid' : 'it hears you'); $('heart').style.setProperty('--beat', 1 + g.beat * 0.7);
-  $('fuses').textContent = `Lives ${g.lives}   Decoys ${g.decoys}   Fuses ${g.fuses} of 3`; const air = (g.t - (g.hideT ?? 0)) % 10, inn = air < 4; $('breathe').hidden = !g.hidden; if (g.hidden) { $('breathe').style.setProperty('--air', inn ? 0.4 + (air / 4) * 0.6 : 1 - ((air - 4) / 6) * 0.6); $('breathe').lastElementChild.textContent = inn ? 'breathe in' : 'breathe out'; }
+  hide('map', !mapOn || g.over); const fear = g.heart.fear; say('bpm', String(Math.round(measured()))); say('state', g.lost ? 'no signal' : (useBand ? '' : 'simulated, ') + (fear < 0.25 ? 'calm' : fear < 0.55 ? 'uneasy' : fear < 0.8 ? 'afraid' : 'it hears you')); style($('heart').firstElementChild, 'transform', `scale(${(1 + g.beat * 0.7).toFixed(2)})`);
+  say('fuses', `Lives ${g.lives}   Decoys ${g.decoys}   Fuses ${g.fuses} of 3`); hide('breathe', !g.hidden); if (g.hidden) { const air = (g.t - (g.hideT ?? 0)) % 10, inn = air < 4; $('breathe').style.setProperty('--air', inn ? 0.4 + (air / 4) * 0.6 : 1 - ((air - 4) / 6) * 0.6); const t = $('breathe').lastElementChild, now = inn ? 'breathe in' : 'breathe out'; if (t.textContent !== now) t.textContent = now; }
 }
 
 // ---------- ending ----------
@@ -376,7 +362,7 @@ let last = performance.now();
 function step(dt) {
   const pad = readPad(); if (state === 'calib') return stepCalibration(dt);
   if (state !== 'play') { if (pad.hit(0)) document.querySelector('.screen:not([hidden]) .primary')?.click(); else if (state === 'pause' && pad.hit(9)) $('resume').click(); return; }
-  g.dt = dt; g.t += dt; stepHeart(dt); if (state !== 'play') return; if (!g.over) stepPlayer(dt, pad); if (state !== 'play') return; if (!g.over) { stepBeast(dt); if (!g.over) stepEcho(dt); stepDecoy(); stepGates(); } else if (g.by === world.echo) { if (Math.random() < dt * 14) world.echo.pose(); world.echo.animate(dt, 1, false); } else world.beast.animate(dt, 0, 1, { crawl: 0.12, open: 1.5 });
+  g.dt = dt; g.t += dt; stepHeart(dt); if (state !== 'play') return; if (!g.over) stepPlayer(dt, pad); if (state !== 'play') return; if (!g.over) { stepBeast(dt); if (!g.over) stepEcho(dt); stepDecoy(); stepGates(); } else if (g.by?.pose) { if (Math.random() < dt * 14) g.by.pose(); g.by.animate(dt, 1, false); } else world.beast.animate(dt, 0, 1, { crawl: 0.12, open: 1.5 });
   if (!g.over) { mind.phase = g.pacing.update(g.t, dt, g.heart.fear, g.beast.mode === 'chase'); if (g.pacing.sound(g.t)) snd.unseen(unseenSpot(), g.pacing.tension); if (g.pacing.omen(g.t)) omen(); }
   if (!g.over) { const e = g.director.update(g.t, g.heart, g.beast.mode === 'chase' || !!g.hidden || g.t < g.grace || mind.mood(g.t) === 'relief'); if (e) { if (e.delay) { omen(); after(e.delay, () => { if (!g.over && !g.hidden && g.beast.mode !== 'chase') scare(e); }); } else scare(e); } if (mind.mood(g.t) === 'press') g.director.next -= dt * 0.8; }
   stepWorld(dt); if (state === 'play') { stepMap(dt); stepSense(dt); stepHud(); }
@@ -384,14 +370,37 @@ function step(dt) {
 function backdrop(now, dt) {
   const t = now / 1000, thump = Math.max(0, 1 - ((t * 1.1) % 1) * 4); cam.position.set(C, 1.6, C); cam.rotation.set(0, -Math.PI / 2 + 0.28 + Math.sin(t / 5) * 0.03, 0); cam.updateMatrixWorld();
   if (world.level.grid[1][2]) cam.rotation.y = Math.PI + 0.28; const side = world.level.grid[1][2] ? [0, 1] : [1, 0];
-  const b = world.beast; b.group.position.set(C + side[0] * 3.1, 0, C + side[1] * 3.1); b.group.rotation.y = Math.atan2(-side[0], -side[1]); b.animate(dt, 0, 0); world.torch.position.copy(cam.position).y -= 0.9; world.torch.target.position.copy(b.group.position).y = 1.7; world.torch.intensity = 24 + thump * 30; world.light(cam.position, 0.2 + thump * 0.3);
+  const b = world.beast; b.group.visible = true; b.group.position.set(C + side[0] * 3.1, 0, C + side[1] * 3.1); b.group.rotation.y = Math.atan2(-side[0], -side[1]); b.animate(dt, 0, 0); world.torch.position.copy(cam.position).y -= 0.9; world.torch.target.position.copy(b.group.position).y = 1.7; world.torch.intensity = 24 + thump * 30; world.light(cam.position, 0.2 + thump * 0.3);
 }
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); if (state === 'report' || state === 'calib') return;
-  const u = lens.uniforms; u.time.value = (now / 1000) % 100;
-  if (!g || state === 'title') { backdrop(now, dt); composer.render(); return; }
-  u.fear.value = g.heart.fear; u.beat.value = g.beat; u.hurt.value = g.hurt; composer.render();
+  requestAnimationFrame(frame); const gap = now - last, dt = clamp(gap / 1000, 0, 0.05); last = now; step(dt); if (!ready || state === 'report' || state === 'calib') { smooth.idle(gap); return; }
+  if (state === 'pause') { if (still++ % 8) return; } else if (smooth.frame(gap)) { resize(); try { localStorage.setItem('pulse.scale', smooth.scale); } catch { /* found again next time */ } } // in a pause only the film grain moves
+  const time = (now / 1000) % 100; if (!g || state === 'title') { backdrop(now, dt); picture.draw(world, time); } else picture.draw(world, time, g.heart.fear, g.beat, g.hurt);
 }
-world.build(makeLevel(7)); renderPass.scene = world.scene;
-requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('test')) window.__pulse = { get prog() { return prog; }, resetProgress: () => (prog = new Progress(null)), chooseMode, FLOORS, leave, get floor() { return floor; }, get climb() { return climb; }, beatClock, snd, sense, dropDecoy, wakeEcho, echoLit, startFeint, knock, get mind() { return mind; }, Mind, setMind: (m) => (mind = m), get g() { return g; }, get state() { return state; }, step, start, finish, world, voice, caught, scare, keys, useBand: (v) => (useBand = v), band };
+
+// ---------- made when needed ----------
+const prepared = new Set(); let work; // floors with everything in place, and the jobs still running
+/** Fetch the rest of the program and draw the picture behind the title. Small steps, so the page never stops answering. */
+async function boot() {
+  requestAnimationFrame(frame); await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 400); }); // the words come first. A tab in the background never gets a frame, so do not wait long
+  ({ THREE, World, C, H, at, Picture, Sense, Voice, drawMap, drawReport, clock } = await import('./later.js')); await breathe();
+  const said = advice(); world = new World($('view')); cam = world.camera; picture = new Picture(world.renderer); resize(); if ($('status').textContent === said) $('status').textContent = advice(); await breathe();
+  world.beast; await breathe(); world.skin('ward'); await breathe(); const l = makeLevel(7), near = (c) => c.x + c.z < 10; world.build({ ...l, cells: l.cells.filter(near), lockers: l.lockers.filter(near), fuses: [] }); backdrop(last, 0); await breathe(); await picture.warm(world); // one monster and the one corner of a building that can be seen
+  ready = true; smooth.rest(20); $('view').classList.add('on'); try { sessionStorage.removeItem('pulse.retry'); } catch { /* nothing to forget */ }
+}
+/** Make what floor i needs and no floor before it did. Call it while a screen hides the picture. Asking again costs nothing. */
+const prepare = (i) => (work = work.then(async () => {
+  if (prepared.has(i)) return; const F = FLOORS[i], pause = async (ms) => { await breathe(ms); smooth.rest(); };
+  try {
+    await world.prepare(F.key, F.echo !== 'none', pause); await picture.warm(world); await pause(); voice ??= new Voice();
+    if (!sense) { sense = new Sense($('sense')); for (const life of [1, 0.5]) { sense.warm(cam, 3, life); await pause(80); } sense.reset(); }
+  } catch (e) { console.error(e); } // start() makes what is still missing, or tells the player what is wrong
+  prepared.add(i);
+}));
+/** Without the rest of the program there is no game. index.html tries once more, and then tells the player. */
+function fail(e) { state = 'title'; show('title'); if ($('sim').disabled) return; $('connect').disabled = $('sim').disabled = true; console.error(e); dispatchEvent(new ErrorEvent('error', { error: e, message: String(e) })); }
+/** What to do first, and what will not work here. */
+const advice = () => (matchMedia('(hover: none) and (pointer: coarse)').matches ? 'PULSE needs a keyboard and mouse, or a controller. Open this page on a computer.' : [world?.unaided && 'This browser is not using your graphics chip, so the game will be slow. Search its settings for “acceleration”, turn that on and restart the browser.', HeartBand.supported ? 'Turn on heart rate broadcast on the band first.' : 'This browser cannot connect to a heart rate band. Play with a simulated pulse, or open this page in Chrome or Edge to use your own.'].filter(Boolean).join(' '));
+if (!HeartBand.supported) { $('connect').classList.remove('primary'); $('sim').classList.add('primary'); } $('connect').disabled = $('sim').disabled = false; $('status').textContent = advice(); // from here on the page answers the player. Until now index.html did the talking
+work = boot(); work.catch(fail);
+if (new URLSearchParams(location.search).has('test')) window.__pulse = { get ready() { return ready; }, prepare, prepared, smooth, get picture() { return picture; }, get prog() { return prog; }, resetProgress: () => (prog = new Progress(null)), chooseMode, FLOORS, leave, get floor() { return floor; }, get climb() { return climb; }, beatClock, snd, get sense() { return sense; }, dropDecoy, wakeEcho, echoLit, startFeint, knock, get mind() { return mind; }, Mind, setMind: (m) => (mind = m), get g() { return g; }, get state() { return state; }, step, start, finish, get world() { return world; }, get voice() { return voice; }, caught, scare, keys, useBand: (v) => (useBand = v), band };

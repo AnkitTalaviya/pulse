@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs --open",
-    "test": "node --test"
+    "test": "node --test",
+    "vendor": "node --expose-internals tools/vendor.mjs"
   }
 }

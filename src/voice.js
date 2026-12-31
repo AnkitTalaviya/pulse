@@ -21,7 +21,7 @@ export class Voice {
   constructor() {
     if (!window.speechSynthesis) return; // lines still appear as text
     const load = () => { const v = speechSynthesis.getVoices().filter((x) => x.localService && x.lang.startsWith('en')); this.#voice = v.find((x) => /david|mark|george|daniel|alex/i.test(x.name)) ?? v[0] ?? null; };
-    load(); speechSynthesis.addEventListener('voiceschanged', load);
+    load(); speechSynthesis.addEventListener?.('voiceschanged', load);
   }
   async #ask(prompt, max, timeout) {
     const r = await fetch(`${URL_}/api/chat`, { method: 'POST', signal: AbortSignal.timeout(timeout), body: JSON.stringify({

@@ -138,3 +138,45 @@ test('losing always says something true and repeated defeats bring help', () => 
   const p = new Progress(null); assert.equal(p.help(1), 0); assert.match(p.lose(1, 1), /1 of 3 fuses\. Your best yet/); assert.match(p.lose(1, 0), /best in The Flood is 1/); assert.equal(p.help(1), 1); assert.match(p.lose(1, 3), /all three/); for (let i = 0; i < 9; i++) p.lose(1, 0); assert.equal(p.help(1), 2); p.clear(1, { caught: 1, fear: 1, chases: 1 }); assert.equal(p.help(1), 0);
   assert.match(p.goal(0), /Next medal/); for (const id of Object.keys(MEDALS)) p.award(id); assert.match(p.goal(0), /every medal/);
 });
+
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { Smooth } from './src/smooth.js';
+const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+/** Play on a pretend computer. gpu and cpu: milliseconds of work for a frame at full sharpness, hz: the screen, free: frames do not wait for the screen. */
+const play = (s, seconds, { gpu = 3, cpu = 2, hz = 60, free = false, hiccup = 0 }) => { const beat = 1000 / hz; let t = 0, n = 0, changes = 0, sharp = 0; for (; t < seconds * 1000; n++) { const busy = Math.max(cpu, 1 + (gpu - 1) * s.scale ** 2) + (hiccup && n % hiccup === 0 ? 90 : 0), ms = free ? Math.max(beat, busy) : Math.ceil(busy / beat - 1e-9) * beat; t += ms; if (s.scale === s.most) sharp += ms; if (s.frame(ms)) changes++; } return { ms: t / n, changes, sharp: sharp / t }; };
+test('a slow graphics chip gets fewer pixels until the game runs smoothly, without flickering between sizes', () => {
+  for (const hz of [60, 75, 120, 144]) for (const free of [false, true]) for (const gpu of [22, 30, 45]) { const s = new Smooth(1), m = { gpu, hz, free }, id = JSON.stringify(m); play(s, 8, m); const r = play(s, 120, m); assert.ok(r.ms < 21, `${id} ${r.ms.toFixed(1)} ms`); assert.ok(r.changes <= 12, `${id} ${r.changes} changes`); assert.ok(s.scale >= 0.5 && s.scale < 1); }
+});
+test('a fast computer, a stutter or a power saver never costs sharpness', () => {
+  for (const m of [{ hz: 60 }, { hz: 144 }, { hz: 60, gpu: 15 }, { hz: 60, hiccup: 45 }]) assert.deepEqual([play(new Smooth(1), 120, m).changes, m], [0, m]);
+  const s = new Smooth(1); for (let i = 0; i < 80; i++) s.idle(1000 / 30); assert.equal(play(s, 120, { hz: 30 }).changes, 0);
+  const b = new Smooth(1); for (let i = 0; i < 80; i++) b.idle(i % 3 ? 50 : 1000 / 60); play(b, 20, { gpu: 40 }); assert.ok(b.scale < 0.9, 'slow while loading is not a slow screen');
+});
+test('fewer pixels are given back when they do not help, or are no longer needed', () => {
+  const s = new Smooth(1), slow = { cpu: 30, gpu: 5 }; play(s, 20, slow); assert.ok(play(s, 600, slow).sharp > 0.9);
+  const q = new Smooth(1); play(q, 20, { gpu: 40 }); assert.ok(q.scale < 0.9); play(q, 90, { gpu: 5 }); assert.equal(q.scale, 1);
+  const w = new Smooth(1, 0.7); assert.equal(w.scale, 0.7); w.limit(1.5); assert.equal(w.scale, 0.7); w.limit(0.6); assert.equal(w.scale, 0.6); const v = new Smooth(1); v.limit(1.5); assert.equal(v.scale, 1.5); for (const bad of [0, NaN, -3, 99]) { const x = new Smooth(1, bad).scale; assert.ok(x >= 0.5 && x <= 1); }
+});
+/** Every file main.js leads to. At first: only the ones the words and buttons wait for. */
+const files = (first) => { const used = new Set(), visit = (f) => { if (used.has(f)) return; used.add(f); for (const [, to] of read(f).matchAll(first ? /from '(\.[^']+)'/g : /(?:from |import\()'(\.[^']+)'/g)) visit(new URL(to, 'http://x/' + f).pathname.slice(1)); }; visit('src/main.js'); return [...used].sort(); };
+test('the page asks for exactly the files the game is made of, and nobody waits for 3D to press a button', () => {
+  const listed = [...read('index.html').matchAll(/rel="modulepreload" href="([^"]+)"( fetchpriority="low")?/g)], names = (list) => list.map((m) => m[1]).sort();
+  assert.deepEqual(names(listed), files(false)); assert.deepEqual(names(listed.filter((m) => !m[2])), files(true)); assert.ok(!files(true).some((f) => /three|world|creatures/.test(f)), String(files(true)));
+});
+test('the slimmed three.js has every part the game names (if not: npm run vendor)', async () => {
+  const three = await import('./vendor/three/three.slim.js'); for (const f of readdirSync(new URL('src', import.meta.url))) for (const [, name] of read('src/' + f).matchAll(/THREE\.(\w+)/g)) assert.ok(name in three, `${name} in ${f}`);
+});
+test('joining shapes keeps every corner and every direction where it was', async () => {
+  const THREE = await import('./vendor/three/three.slim.js'), { bake } = await import('./src/creatures.js'), skin = new THREE.MeshStandardMaterial(), [root, arm, hand] = [1, 2, 3].map(() => new THREE.Group());
+  root.position.x = 5; root.add(arm); arm.position.y = 1; arm.rotation.set(0.5, 0.2, 0); arm.add(hand); hand.rotation.z = 1; hand.scale.set(1, 2, 0.5);
+  for (const [part, shape, x] of [[root, new THREE.BoxGeometry(1, 2, 3), 1], [root, new THREE.CylinderGeometry(1, 2, 1, 5), -1], [arm, new THREE.BoxGeometry(1, 1, 1), 2], [hand, new THREE.CylinderGeometry(1, 1, 2, 4), 0]]) { const m = new THREE.Mesh(shape, skin); m.position.x = x; m.rotation.y = x; part.add(m); }
+  const corners = () => { const out = []; root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh) for (const i of o.geometry.index.array) out.push([...new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.position, i).applyMatrix4(o.matrixWorld), ...new THREE.Vector3().fromBufferAttribute(o.geometry.attributes.normal, i).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld))]); }); return out; };
+  const was = corners(); bake(root, [arm]); const now = corners(); let meshes = 0; root.traverse((o) => (meshes += !!o.isMesh)); assert.equal(meshes, 2); assert.equal(now.length, was.length); assert.ok(was.every((a) => now.some((b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4))));
+});
+test('the second Listener borrows every shape and skin from the first, and moves by itself', async () => {
+  const brush = new Proxy({}, { get: () => () => brush, set: () => true }); globalThis.document ??= { createElement: () => ({ getContext: () => brush }) }; // makes the skin without a browser
+  const { makeBeast } = await import('./src/creatures.js'), a = makeBeast(), b = a.twin(), parts = (m) => { const all = []; m.group.traverse((o) => all.push(o)); return all; }, [x, y] = [parts(a), parts(b)], pose = (all) => JSON.stringify(all.map((o) => [...o.position, ...o.rotation, ...o.scale]));
+  assert.ok(x.length > 40 && x.length === y.length); x.forEach((o, i) => { assert.notEqual(o, y[i]); assert.equal(o.geometry, y[i].geometry); assert.equal(o.material, y[i].material); }); assert.ok(y.includes(b.head) && b.group === y[0]);
+  const still = pose(y); a.animate(0.1, 3, 1); assert.equal(pose(y), still); const first = pose(x); b.animate(0.1, 3, 1); assert.notEqual(pose(y), still); assert.equal(pose(x), first);
+});

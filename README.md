@@ -2,7 +2,7 @@
 
 <h3 align="center">A horror game that hunts you by your real heartbeat.</h3>
 
-<p align="center"><b><a href="https://ankittalaviya.github.io/pulse/">▶ Play in your browser</a></b><br>A free heart rate horror game for your browser. Nothing to install. Chrome or Edge on a computer.<br>No heart rate band? Play with a simulated pulse.</p>
+<p align="center"><b><a href="https://ankittalaviya.github.io/pulse/">▶ Play in your browser</a></b><br>A free heart rate horror game for your browser. Nothing to install. Best in Chrome or Edge on a computer.<br>No heart rate band? Play with a simulated pulse.</p>
 
 ![The Listener gallops down a dark corridor on all fours while the heart rate on screen climbs from 70 to 111.](docs/chase.webp)
 
@@ -146,11 +146,19 @@ Only the first row has been tested. The rest is what we expect, and it varies by
 | Apple Watch, Samsung Galaxy Watch | Not directly. Needs a third-party app that rebroadcasts heart rate | Untested |
 | Bands with no broadcast setting | No | |
 
-**Browser:** Firefox, Safari and iPhones cannot connect to Bluetooth devices this way.
+**Browser:** Firefox, Safari and iPhones cannot connect to Bluetooth devices this way. On a computer, Firefox 93 and Safari 16.4 or newer should run the game with a simulated pulse, but we have not tested them.
 
 Tried another device? Please open an issue and say whether it worked.
 
 </details>
+
+## Is it slow?
+
+The game lowers its sharpness by itself when your computer cannot keep up, so it should stay smooth on ordinary laptops. If it still stutters:
+
+- Read the line under the buttons on the title screen. It tells you when your browser is not using your graphics chip.
+- In that case, search the browser's settings for "acceleration", turn it on and restart the browser.
+- Close other tabs that play video or games, and plug in your laptop.
 
 ## The science of being scared
 
@@ -168,6 +176,10 @@ Plain JavaScript and three.js. No build step and no audio files: every sound, in
 
 You need [Node.js](https://nodejs.org). Clone this repository, then double-click `Play PULSE.bat` on Windows, or run `node server.mjs` and open http://localhost:8666. Run the tests with `npm test`. Adding `?test` to the address exposes `window.__pulse` for debugging.
 
+**Keeping it smooth:** the renderer always has the same eight lamps, and `World.frame()` hands them to the lights that matter most from where you stand. So add a light with `glow()`, never with `new THREE.PointLight()`: a change in the number of real lights rebuilds every shader and freezes the game. If you use a part of three.js the game did not use before, run `npm install --no-save three@0.188.0` and `npm run vendor`. `npm test` tells you when that is needed.
+
+**Made when needed:** the words and buttons load first. `boot()` in `src/main.js` then fetches the rest and builds only what the title shows: the Listener and one corner of a corridor. Everything else waits for `prepare()`, which makes what the next floor needs while a screen covers the picture, before a run and in the dark between two floors. So if you add something several floors share, give it a getter in `World`, like `get echo()`, and ask for it in `World.prepare()`. Then it costs nothing until a floor needs it, and is never made in the middle of a run.
+
 **Optional AI voice:** the creature's voice is built in and needs no AI. If you run the game yourself and already have [Ollama](https://ollama.com), a small local model can improvise its lines instead. `ollama pull gemma3:4b` is a good one.
 
 <details>
@@ -177,8 +189,11 @@ You need [Node.js](https://nodejs.org). Clone this repository, then double-click
 |---|---|
 | `src/logic.js` | Fear model, level generator, hearing, scare director (difficulty lives in `hearingRadius`) |
 | `src/mind.js` | Creature memory, habits, tactics, adaptive cunning (`cunning`) |
-| `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares |
+| `src/main.js` | Game loop, controls, creature behaviour (`stepBeast`), scares, what is made when (`boot`, `prepare`) |
+| `src/later.js` | The part of the program that loads after the title: 3D, monsters, voice, map and end screen |
 | `src/world.js` | 3D level and lighting |
+| `src/picture.js` | Turns the 3D scene into the final picture: glow, film colours, lens and grain |
+| `src/smooth.js` | Lowers and raises the sharpness so the game stays smooth |
 | `src/creatures.js` | Models and movement of the Listener and the Echo |
 | `src/floors.js` | The four floors and their rules. Start here to add your own |
 | `src/progress.js` | Difficulty settings, stars and medals |
@@ -188,6 +203,7 @@ You need [Node.js](https://nodejs.org). Clone this repository, then double-click
 | `src/map.js` | Minimap of explored areas (never shows the creature) |
 | `src/lines.js` | Everything the creature says without AI. Add your own lines here |
 | `src/heart.js`, `src/voice.js`, `src/audio.js`, `src/report.js` | Band, speech and optional AI, sound, end screen |
+| `tools/vendor.mjs` | Makes `vendor/three/three.slim.js`: only the parts of three.js the game uses |
 
 </details>
 
